@@ -52,7 +52,12 @@ from .remote_protocol import (
 from .remote_protocol import (
     encode_fetch_request,
 )
-from .remote_store import RecoveryRequired, RemoteSnapshot, SnapshotExpired
+from .remote_store import (
+    DEFINITE_REJECTIONS,
+    RecoveryRequired,
+    RemoteSnapshot,
+    SnapshotExpired,
+)
 from .remote_wire import (
     _canonical,
     build_commit_request,
@@ -309,7 +314,7 @@ class EncryptedRemote:
             _require(vault.vault_id == pending.vault_id)
             try:
                 result = self.wire.commit(request)
-            except SnapshotExpired as exc:
+            except DEFINITE_REJECTIONS as exc:
                 store.clear(pending, rejected=exc)
                 return
         validate_commit_result(request, result)
@@ -493,8 +498,8 @@ def initialize_encrypted_workspace(workspace, home, deliver_recovery):
         if result is None:
             try:
                 result = remote.commit(request)
-            except SnapshotExpired:
-                # A definite losing CAS cannot replace the winning Vault.
+            except DEFINITE_REJECTIONS:
+                # A definite rejection cannot publish the Vault; drop the marker.
                 atomic_unlink(path)
                 raise
         validate_commit_result(request, result)

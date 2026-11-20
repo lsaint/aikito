@@ -20,11 +20,12 @@ from pathlib import Path
 from ..config import get_inbox_path
 from ..skill_state import WorkspaceWriterLock
 from .remote_store import (
+    DEFINITE_REJECTIONS,
     CommitRequest,
     CommitResult,
     InvalidContent,
     ReceiptCursor,
-    SnapshotExpired,
+    StoreError,
 )
 from .remote_wire import (
     decode_base64,
@@ -374,9 +375,9 @@ class PendingCommitStore:
             return completed
 
     def clear(
-        self, pending: PendingCommit, *, rejected: SnapshotExpired | None = None
+        self, pending: PendingCommit, *, rejected: StoreError | None = None
     ) -> None:
-        """Clear only after local completion or an explicit definite CAS rejection."""
+        """Clear only after local completion or an explicit definite rejection."""
         with self._locked():
             existing = self._load()
             if existing is not None and existing != pending:
@@ -384,7 +385,7 @@ class PendingCommitStore:
             state, _ = load_replica_state(self.local)
             if state is None or (
                 not pending.completed_by(state)
-                and not isinstance(rejected, SnapshotExpired)
+                and not isinstance(rejected, DEFINITE_REJECTIONS)
             ):
                 raise PendingCommitError(
                     "Pending commit is neither completed nor definitely rejected"

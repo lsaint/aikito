@@ -47,6 +47,11 @@ class QuotaExceeded(StoreError):
     """
 
 
+# Errors that prove a commit was not published. Only these may clear a pending
+# record without a receipt; anything else is an unknown or retryable outcome.
+DEFINITE_REJECTIONS = (SnapshotExpired, QuotaExceeded)
+
+
 class CommitOutcomeUnknown(StoreError):
     """Delivery may have committed; retain the request and resolve its outcome."""
 

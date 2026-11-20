@@ -49,7 +49,13 @@ from .reconcile_budget import (
 )
 from .remote_format import require_plaintext_snapshot
 from .remote_protocol import encode_commit_request as encode_protocol_commit_request
-from .remote_store import RemoteSnapshot, RemoteStore, SnapshotExpired, StoreError
+from .remote_store import (
+    DEFINITE_REJECTIONS,
+    RemoteSnapshot,
+    RemoteStore,
+    SnapshotExpired,
+    StoreError,
+)
 from .remote_wire import (
     build_commit_request,
     committed_snapshot,
@@ -1134,7 +1140,7 @@ def apply_reconcile_plan(
                     )
                     try:
                         result = remote.commit(request)
-                    except SnapshotExpired as exc:
+                    except DEFINITE_REJECTIONS as exc:
                         pending_store.clear(pending, rejected=exc)
                         raise
                     validate_commit_result(request, result)

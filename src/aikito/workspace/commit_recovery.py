@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .pending_commit import PendingCommitStore
 from .remote_format import require_plaintext_snapshot
-from .remote_store import RecoveryRequired, RemoteStore, SnapshotExpired
+from .remote_store import DEFINITE_REJECTIONS, RecoveryRequired, RemoteStore
 from .remote_wire import validate_commit_result
 from .replica_state import load_replica_state
 from .resource_state import local_resource_for_id
@@ -49,7 +49,7 @@ def recover_pending(local: Path, remote: RemoteStore, home: Path) -> bool:
         require_plaintext_snapshot(remote.read())
         try:
             result = remote.commit(request)
-        except SnapshotExpired as exc:
+        except DEFINITE_REJECTIONS as exc:
             store.clear(pending, rejected=exc)
             return True
     validate_commit_result(request, result)

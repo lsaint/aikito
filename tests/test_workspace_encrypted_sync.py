@@ -39,7 +39,7 @@ from aikito.workspace.remote_binding import (
 from aikito.workspace.remote_factory import bind_remote
 from aikito.workspace.remote_format import FORMAT_RESOURCE_ID
 from aikito.workspace.remote_protocol import encode_commit_request
-from aikito.workspace.remote_store import CommitOutcomeUnknown, SnapshotExpired
+from aikito.workspace.remote_store import CommitOutcomeUnknown, QuotaExceeded, SnapshotExpired
 from aikito.workspace.remote_wire import build_commit_request
 from aikito.workspace.replica_state import load_replica_state
 from aikito.workspace.resources import snapshot_workspace
@@ -61,6 +61,8 @@ class FaultRemote:
     def commit(self, request):
         self.requests.append(encode_commit_request(request))
         failure, self.failure = self.failure, None
+        if failure == "quota":
+            raise QuotaExceeded("Storage quota exceeded")
         if failure == "before":
             raise CommitOutcomeUnknown("Simulated delivery uncertainty")
         result = self.backend.commit(request)
@@ -658,3 +660,36 @@ def test_recovery_backup_failure_prevents_initialization_commit(clients, monkeyp
     assert remote.requests == []
     deliver.assert_not_called()
     assert not (workspace / sync.INITIALIZATION_STATE).exists()
+
+
+def test_quota_rejection_clears_encrypted_pending_and_deleting_content_syncs(clients):
+    remote, a, ha, _, _ = clients
+    initialize(clients)
+    apply(a, ha)
+    (a / NOTE).write_text("content above the quota\n")
+    remote.failure = "quota"
+    with pytest.raises(Exception) as rejection:
+        apply(a, ha)
+    assert isinstance(rejection.value.__cause__, QuotaExceeded)
+    assert PendingCommitStore(a, ha).load() is None
+
+    (a / NOTE).unlink()
+    apply(a, ha)
+    assert PendingCommitStore(a, ha).load() is None
+    assert "global-memory:notes/shared.md" not in load_replica_state(a)[0].base
+
+
+def test_quota_rejection_during_recovery_clears_encrypted_pending(clients):
+    remote, a, ha, _, _ = clients
+    initialize(clients)
+    apply(a, ha)
+    (a / NOTE).write_text("uncertain delivery content\n")
+    remote.failure = "before"
+    with pytest.raises(ValueError):
+        apply(a, ha)
+    store = PendingCommitStore(a, ha)
+    assert store.load() is not None
+
+    remote.failure = "quota"
+    assert recover_pending(a, sync.EncryptedRemote(remote, SYNC, a, ha), ha)
+    assert store.load() is None

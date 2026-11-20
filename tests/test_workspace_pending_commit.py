@@ -21,7 +21,8 @@ from aikito.workspace.resource_state import (
     REPLICA_STATE,
     local_resource_for_id,
 )
-from aikito.workspace.remote_store import InvalidContent, SnapshotExpired
+from aikito.workspace.commit_recovery import recover_pending
+from aikito.workspace.remote_store import InvalidContent, QuotaExceeded, SnapshotExpired
 from aikito.workspace.remote_wire import encode_commit_request
 from aikito.workspace.reconcile import WorkspaceReconcileError, build_reconcile_plan
 from test_workspace_remote_receipts import mutation, request, resolve
@@ -350,3 +351,22 @@ def test_old_replica_state_reads_without_writing(tmp_path):
     state, _ = load_replica_state(local)
     assert state.receipt_cursor is state.completion_marker is None
     assert path.read_bytes() == before
+
+
+def test_quota_rejection_can_clear_without_advancing_base(pending_case):
+    local, remote, store, pending = pending_case
+    initial, _ = load_replica_state(local)
+    store.clear(pending, rejected=QuotaExceeded("Storage quota exceeded"))
+    assert store.load() is None
+    assert load_replica_state(local)[0] == initial
+
+
+def test_recovery_clears_pending_after_quota_rejection(pending_case, monkeypatch):
+    local, remote, store, pending = pending_case
+
+    def reject(request):
+        raise QuotaExceeded("Storage quota exceeded")
+
+    monkeypatch.setattr(remote, "commit", reject)
+    assert recover_pending(local, remote, store.home) is True
+    assert store.load() is None
