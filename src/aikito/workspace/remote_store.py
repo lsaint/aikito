@@ -39,6 +39,14 @@ class StoreUnavailable(StoreError):
     """The store cannot currently be reached or opened."""
 
 
+class QuotaExceeded(StoreError):
+    """The publication would grow storage beyond the account's plan quota.
+
+    A definite rejection: nothing was published, so the commit is not unknown.
+    Shrinking or unchanged content remains allowed.
+    """
+
+
 class CommitOutcomeUnknown(StoreError):
     """Delivery may have committed; retain the request and resolve its outcome."""
 

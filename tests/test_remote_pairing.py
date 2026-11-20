@@ -20,7 +20,7 @@ from aikito.workspace.remote_binding import (
 )
 from aikito.workspace.resource_state import REMOTE_BINDING_STATE
 from aikito.workspace.remote_store import StoreIdentityMismatch
-from aikito.workspace.remote_pairing import _service_origin, pair_device
+from aikito.workspace.remote_pairing import _device_name, _service_origin, pair_device
 
 from workspace_memory_remote import InMemoryRemote
 
@@ -79,7 +79,8 @@ def test_browser_pairing_persists_only_after_valid_approval(tmp_path, capsys):
     assert endpoint == "https://example.com/v1/stores/auto/remote"
     assert key.startswith("AIKITO_REMOTE_DEVICE_")
     assert call.call_args_list[0].args[2] == {
-        "challenge": hashlib.sha256(secret.encode()).hexdigest()
+        "challenge": hashlib.sha256(secret.encode()).hexdigest(),
+        "name": _device_name(),
     }
     save.assert_called_once_with(key, secret, home=tmp_path)
     pin.assert_called_once_with(

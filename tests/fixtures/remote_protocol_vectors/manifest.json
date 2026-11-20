@@ -66,6 +66,10 @@
       "response": "error-protocol_error.response.bin"
     },
     {
+      "code": "quota_exceeded",
+      "response": "error-quota_exceeded.response.bin"
+    },
+    {
       "code": "recovery_required",
       "response": "error-recovery_required.response.bin"
     },

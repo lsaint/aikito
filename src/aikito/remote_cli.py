@@ -60,6 +60,7 @@ from .workspace.remote_credentials import (
 )
 from .workspace.remote_pairing import pair_device
 from .workspace.remote_store import (
+    QuotaExceeded,
     RecoveryRequired,
     StoreIdentityMismatch,
     StoreUnavailable,
@@ -125,6 +126,11 @@ def _explain_remote_error(
     if isinstance(target, (StoreUnavailable, TransportNotDelivered)):
         ep_hint = f" to '{endpoint}'" if endpoint else ""
         return f"Connection failed: Could not establish connection{ep_hint}."
+    if isinstance(target, QuotaExceeded):
+        return (
+            "Storage quota reached: this account is at its plan limit. "
+            "Remove content or upgrade the plan, then sync again."
+        )
     if isinstance(target, StoreIdentityMismatch):
         return "Store identity mismatch: The remote store does not match the bound store or local replica."
     if isinstance(target, InterruptedRoundRecovered):

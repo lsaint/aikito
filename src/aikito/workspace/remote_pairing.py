@@ -12,6 +12,7 @@ import http.client
 import json
 import re
 import secrets
+import socket
 import ssl
 import time
 import webbrowser
@@ -80,11 +81,23 @@ def _request(origin: str, path: str, body: dict) -> tuple[int, dict]:
         connection.close()
 
 
+def _device_name() -> str:
+    """Return a display name the service accepts: printable, at most 64 characters."""
+    try:
+        raw = socket.gethostname()
+    except OSError:
+        raw = ""
+    cleaned = "".join(ch for ch in raw if ch.isprintable()).strip()[:64]
+    return cleaned or "Device"
+
+
 def pair_device(service: str, *, home: Path, workspace: Path) -> tuple[str, str]:
     origin = _service_origin(service)
     secret = secrets.token_hex(32)
     challenge = hashlib.sha256(secret.encode()).hexdigest()
-    status, started = _request(origin, "/v1/sync/pair", {"challenge": challenge})
+    status, started = _request(
+        origin, "/v1/sync/pair", {"challenge": challenge, "name": _device_name()}
+    )
     request = started.get("request")
     if (
         status != 201

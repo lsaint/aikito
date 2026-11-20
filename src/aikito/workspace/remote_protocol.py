@@ -46,6 +46,7 @@ from .remote_store import (
     SnapshotExpired,
     StoreError,
     StoreIdentityMismatch,
+    QuotaExceeded,
     StoreUnavailable,
 )
 from .remote_wire import (
@@ -89,6 +90,7 @@ REQUEST_IDENTITY_MISMATCH = "request_identity_mismatch"
 STORE_IDENTITY_MISMATCH = "store_identity_mismatch"
 REPLICA_HISTORY_MISMATCH = "replica_history_mismatch"
 PROTOCOL_ERROR = "protocol_error"
+QUOTA_EXCEEDED = "quota_exceeded"
 
 ERROR_CODES = frozenset(
     {
@@ -101,6 +103,7 @@ ERROR_CODES = frozenset(
         STORE_IDENTITY_MISMATCH,
         REPLICA_HISTORY_MISMATCH,
         PROTOCOL_ERROR,
+        QUOTA_EXCEEDED,
     }
 )
 
@@ -116,6 +119,7 @@ ERROR_MESSAGES = MappingProxyType(
         STORE_IDENTITY_MISMATCH: "Remote store identity does not match",
         REPLICA_HISTORY_MISMATCH: "Previous receipt does not match accepted history",
         PROTOCOL_ERROR: "Protocol message is malformed or unsupported",
+        QUOTA_EXCEEDED: "Storage quota exceeded",
     }
 )
 
@@ -131,6 +135,7 @@ ERROR_EXCEPTIONS = MappingProxyType(
         STORE_IDENTITY_MISMATCH: StoreIdentityMismatch,
         REPLICA_HISTORY_MISMATCH: ReplicaHistoryMismatch,
         PROTOCOL_ERROR: ProtocolError,
+        QUOTA_EXCEEDED: QuotaExceeded,
     }
 )
 
@@ -741,6 +746,7 @@ _CODE_BY_EXCEPTION = MappingProxyType(
         StoreIdentityMismatch: STORE_IDENTITY_MISMATCH,
         ReplicaHistoryMismatch: REPLICA_HISTORY_MISMATCH,
         ProtocolError: PROTOCOL_ERROR,
+        QuotaExceeded: QUOTA_EXCEEDED,
     }
 )
 
