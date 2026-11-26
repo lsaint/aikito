@@ -583,8 +583,16 @@ class TaskSchedulerServiceManager(BaseServiceManager):
 
     def install(self) -> None:
         log_path = self.get_log_path()
+        log_path.parent.mkdir(parents=True, exist_ok=True)
         aikito_cmd = subprocess.list2cmdline(self.get_command())
-        cmd = f'cmd.exe /c "{aikito_cmd} >> "{log_path}" 2>&1"'
+        inner_cmd = f'cmd.exe /c "{aikito_cmd} >> "{log_path}" 2>&1"'
+        vbs_path = log_path.with_suffix(".vbs")
+        vbs_escaped = inner_cmd.replace('"', '""')
+        vbs_path.write_text(
+            f'CreateObject("WScript.Shell").Run "{vbs_escaped}", 0, False\n',
+            encoding="utf-8",
+        )
+        cmd = f'wscript.exe "{vbs_path}"'
         res = subprocess.run(
             [
                 "schtasks",
@@ -612,6 +620,7 @@ class TaskSchedulerServiceManager(BaseServiceManager):
             capture_output=True,
             check=False,
         )
+        self.get_log_path().with_suffix(".vbs").unlink(missing_ok=True)
 
     def start_service(self) -> None:
         if not self.is_installed() or self.is_stale():

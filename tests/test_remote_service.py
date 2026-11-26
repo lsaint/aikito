@@ -239,8 +239,22 @@ def test_task_scheduler_service_manager_generation(
         assert "/create" in args
         assert mgr.get_service_name() in args
         tr_cmd = args[args.index("/tr") + 1]
-        assert "cmd.exe" in tr_cmd
-        assert "worker.log" in tr_cmd
+        vbs_path = mgr.get_log_path().with_suffix(".vbs")
+        assert tr_cmd == f'wscript.exe "{vbs_path}"'
+        assert vbs_path.exists()
+        vbs_content = vbs_path.read_text(encoding="utf-8")
+        assert 'CreateObject("WScript.Shell").Run "' in vbs_content
+        assert ", 0, False" in vbs_content
+        assert "cmd.exe /c" in vbs_content
+        assert "worker.log" in vbs_content
+
+        mock_run.reset_mock()
+        mgr.uninstall()
+        delete_calls = [
+            call for call in mock_run.call_args_list if "/delete" in call[0][0]
+        ]
+        assert len(delete_calls) == 1
+        assert not vbs_path.exists()
 
 
 def test_worker_status_persistence(fake_workspace: Path) -> None:
