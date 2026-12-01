@@ -921,6 +921,17 @@ class AutoSyncScheduler:
                     f"[SYNC] (rev {result.revision}) ... and {len(result.applied_items) - max_log_items} more change(s)"
                 )
 
+        commit_res = result.auto_commit_result
+        if commit_res is not None:
+            if commit_res.status == "committed":
+                self.logger(
+                    f"[GIT] Auto-committed remote changes ({commit_res.commit_sha or 'ok'})"
+                )
+            elif commit_res.status in ("skipped", "failed"):
+                self.logger(
+                    f"[GIT] Auto-commit {commit_res.status}: {commit_res.reason or 'unknown'}"
+                )
+
         if result.applied_pairing_backups:
             self.logger(
                 "[INFO] First connection kept local differences in .local/sync-join/. "

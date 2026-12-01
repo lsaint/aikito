@@ -55,7 +55,7 @@ IGNORED_NAMES = frozenset(
     }
 )
 # Host-local workspace entries that are neither resources nor worth reporting.
-LOCAL_ONLY_NAMES = frozenset({".git", ".local"})
+LOCAL_ONLY_NAMES = frozenset({".git", ".local", ".obsidian"})
 
 # Permission changes are not portable resource edits. Payloads may still carry
 # executable flags separately from this content fingerprint.

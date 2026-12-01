@@ -142,9 +142,11 @@ def test_system_artifacts_are_ignored(workspace: Path) -> None:
 def test_unmanaged_areas_are_skipped(workspace: Path) -> None:
     _write(workspace / "shell/tool.sh", "echo\n")
     _write(workspace / "AGENTS.md", "local\n")
+    _write(workspace / ".obsidian/app.json", "{}\n")
     snapshot = snapshot_workspace(workspace)
     assert {"shell", "AGENTS.md"} <= set(snapshot.skipped)
     assert ".git" not in snapshot.skipped
+    assert ".obsidian" not in snapshot.skipped
     assert snapshot.findings == ()
 
 

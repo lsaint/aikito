@@ -20,6 +20,7 @@ from pathlib import Path
 
 from ..compat import is_windows
 from ..config import get_inbox_path
+from ..git_ops import AutoCommitResult, auto_commit_synced_paths
 from ..init import is_recognized_workspace
 from ..skill_state import WorkspaceWriterLock
 from . import remote_limits
@@ -142,6 +143,9 @@ class ReconcilePlan:
     pairing_remote: bool = False
     backup_indexes: tuple[Path, ...] = ()
     backup_paths: tuple[tuple[str, Path], ...] = ()
+    auto_commit_result: AutoCommitResult | None = field(
+        default=None, compare=False, repr=False
+    )
 
     def is_pairing_resource(self, identity: str) -> bool:
         return self.pairing_remote and (
@@ -996,9 +1000,20 @@ def _write_archive_bytes(dest: Path, data: bytes) -> None:
             tmp_path.unlink()
 
 
+@dataclass(frozen=True)
+class ApplyResult:
+    """Outcome of applying a single reconciliation round."""
+
+    backup_index: Path | None = None
+    applied_local_paths: tuple[str, ...] = ()
+
+
 def apply_reconcile_plan(
-    plan: ReconcilePlan, home: Path, *, remote: RemoteStore
-) -> Path | None:
+    plan: ReconcilePlan,
+    home: Path,
+    *,
+    remote: RemoteStore,
+) -> ApplyResult:
     """Conditionally commit the safe subset, then confirm each converged resource."""
     try:
         with WorkspaceWriterLock(home):
@@ -1160,7 +1175,8 @@ def apply_reconcile_plan(
                     plan.pairing_remote,
                 )
                 if not local_changes and state == plan.state:
-                    return backup_index
+                    return ApplyResult(backup_index=backup_index)
+                applied_paths = tuple(change.path for change in local_changes)
                 if pending is not None:
                     pending_store.complete(
                         pending,
@@ -1173,7 +1189,10 @@ def apply_reconcile_plan(
                         ),
                     )
                     pending_store.clear(pending)
-                    return backup_index
+                    return ApplyResult(
+                        backup_index=backup_index,
+                        applied_local_paths=applied_paths,
+                    )
                 state_path(plan.local, REPLICA_STATE, create=True)
                 apply(
                     (plan.local,),
@@ -1186,7 +1205,10 @@ def apply_reconcile_plan(
                     ),
                     policy=_local_policy(plan.local),
                 )
-                return backup_index
+                return ApplyResult(
+                    backup_index=backup_index,
+                    applied_local_paths=applied_paths,
+                )
     except (
         WorkspaceCoreError,
         WorkspaceResourceError,
@@ -1218,9 +1240,19 @@ def run_reconciliation(
         return build_reconcile_plan(local, remote, resolutions=resolutions)
     choices = dict(resolutions or {})
     applied = []
+    applied_local_paths: list[str] = []
     backup_indexes = []
     backup_paths = []
     rounds = 0
+
+    def _finalize(res: ReconcilePlan) -> ReconcilePlan:
+        if not applied_local_paths:
+            return res
+        commit_res = auto_commit_synced_paths(
+            local, applied_local_paths, revision=res.revision
+        )
+        return replace(res, auto_commit_result=commit_res)
+
     with WorkspaceWriterLock(home):
         if recover_reconciliation(local, remote, home):
             raise InterruptedRoundRecovered("Recovered an interrupted round; run again")
@@ -1235,17 +1267,25 @@ def run_reconciliation(
                         _inspect_payloads=rounds < MAX_RECONCILIATION_ROUNDS,
                     )
                     if plan.blocked or rounds >= MAX_RECONCILIATION_ROUNDS:
-                        return replace(
-                            plan,
-                            applied_items=tuple(applied),
-                            backup_indexes=tuple(backup_indexes),
-                            backup_paths=tuple(backup_paths),
-                            rounds=rounds,
-                            stop_reason="Blocking findings"
-                            if plan.blocked
-                            else "Reconciliation round limit reached",
+                        return _finalize(
+                            replace(
+                                plan,
+                                applied_items=tuple(applied),
+                                backup_indexes=tuple(backup_indexes),
+                                backup_paths=tuple(backup_paths),
+                                rounds=rounds,
+                                stop_reason="Blocking findings"
+                                if plan.blocked
+                                else "Reconciliation round limit reached",
+                            )
                         )
-                    backup_index = apply_reconcile_plan(plan, home, remote=remote)
+                    apply_result = apply_reconcile_plan(
+                        plan,
+                        home,
+                        remote=remote,
+                    )
+                    backup_index = apply_result.backup_index
+                    applied_local_paths.extend(apply_result.applied_local_paths)
                     break
                 except WorkspaceReconcileError as exc:
                     if not isinstance(exc.__cause__, SnapshotExpired):
@@ -1258,23 +1298,25 @@ def run_reconciliation(
                                 resolutions=choices,
                                 _inspect_payloads=False,
                             )
-                        return replace(
-                            plan,
-                            items=tuple(
-                                replace(
-                                    item,
-                                    action="DEFERRED",
-                                    reason="Snapshot retry limit reached",
-                                )
-                                if item.action in CHANGES
-                                else item
-                                for item in plan.items
-                            ),
-                            applied_items=tuple(applied),
-                            backup_indexes=tuple(backup_indexes),
-                            backup_paths=tuple(backup_paths),
-                            rounds=rounds,
-                            stop_reason="Snapshot retry limit reached",
+                        return _finalize(
+                            replace(
+                                plan,
+                                items=tuple(
+                                    replace(
+                                        item,
+                                        action="DEFERRED",
+                                        reason="Snapshot retry limit reached",
+                                    )
+                                    if item.action in CHANGES
+                                    else item
+                                    for item in plan.items
+                                ),
+                                applied_items=tuple(applied),
+                                backup_indexes=tuple(backup_indexes),
+                                backup_paths=tuple(backup_paths),
+                                rounds=rounds,
+                                stop_reason="Snapshot retry limit reached",
+                            )
                         )
             rounds += 1
             applied.extend(plan.changes)
@@ -1299,9 +1341,11 @@ def run_reconciliation(
                 rounds=rounds,
             )
             if not plan.deferred:
-                return result
+                return _finalize(result)
             if not plan.changes:
-                return replace(
-                    result,
-                    stop_reason="No reconciliation progress; deferred prerequisites remain unresolved",
+                return _finalize(
+                    replace(
+                        result,
+                        stop_reason="No reconciliation progress; deferred prerequisites remain unresolved",
+                    )
                 )

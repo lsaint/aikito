@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -423,3 +424,236 @@ def check_git_exclude_entries(
         return res
     except OSError:
         return res
+
+
+_IN_PROGRESS_GIT_FILES = (
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "BISECT_LOG",
+)
+_IN_PROGRESS_GIT_DIRS = ("rebase-merge", "rebase-apply")
+
+
+@dataclass(frozen=True)
+class AutoCommitResult:
+    """Outcome of automatically committing synced workspace paths."""
+
+    status: str  # "committed", "noop", "skipped", "failed"
+    commit_sha: str | None = None
+    reason: str | None = None
+
+
+def _git_clean_env(*, literal_pathspecs: bool = False) -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    if literal_pathspecs:
+        env["GIT_LITERAL_PATHSPECS"] = "1"
+    return env
+
+
+def _run_git(
+    repo_dir: Path,
+    args: Sequence[str],
+    *,
+    input_bytes: bytes | None = None,
+    literal_pathspecs: bool = True,
+    timeout: int = 10,
+) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        ["git", "-C", str(repo_dir), *args],
+        input=input_bytes,
+        capture_output=True,
+        env=_git_clean_env(literal_pathspecs=literal_pathspecs),
+        check=False,
+        timeout=timeout,
+    )
+
+
+def _resolve_git_dir(git_root: Path) -> Path | None:
+    try:
+        res = _run_git(git_root, ("rev-parse", "--git-dir"))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode != 0:
+        return None
+    raw = res.stdout.decode("utf-8", errors="replace").strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    return path if path.is_absolute() else (git_root / path).resolve()
+
+
+def _filter_gitignored(git_root: Path, rel_paths: Sequence[str]) -> list[str]:
+    if not rel_paths:
+        return []
+    try:
+        res = _run_git(
+            git_root,
+            ("check-ignore", "-z", "--stdin"),
+            input_bytes=b"\0".join(p.encode("utf-8") for p in rel_paths) + b"\0",
+            literal_pathspecs=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return list(rel_paths)
+    if res.returncode not in (0, 1):
+        return list(rel_paths)
+    ignored = {
+        item.decode("utf-8", errors="replace")
+        for item in res.stdout.split(b"\0")
+        if item
+    }
+    return [p for p in rel_paths if p not in ignored]
+
+
+def _matches_pathspec(candidate: str, targets: Sequence[str]) -> bool:
+    for target in targets:
+        prefix = target.rstrip("/") + "/"
+        if candidate == target or candidate.startswith(prefix):
+            return True
+    return False
+
+
+def _filter_existing_or_tracked(
+    git_root: Path, rel_paths: Sequence[str]
+) -> list[str]:
+    missing = [p for p in rel_paths if not os.path.lexists(git_root / p)]
+    if not missing:
+        return list(rel_paths)
+    try:
+        res = _run_git(git_root, ("ls-files", "-z"))
+    except (OSError, subprocess.SubprocessError):
+        return list(rel_paths)
+    if res.returncode != 0:
+        return list(rel_paths)
+    tracked = [
+        item.decode("utf-8", errors="replace")
+        for item in res.stdout.split(b"\0")
+        if item
+    ]
+    tracked_set = set(tracked)
+    kept: list[str] = []
+    for p in rel_paths:
+        if os.path.lexists(git_root / p) or p in tracked_set:
+            kept.append(p)
+            continue
+        prefix = p.rstrip("/") + "/"
+        if any(t.startswith(prefix) for t in tracked):
+            kept.append(p)
+    return kept
+
+
+def auto_commit_synced_paths(
+    workspace: Path,
+    paths: Sequence[str],
+    *,
+    revision: int,
+) -> AutoCommitResult:
+    """Commit only the given remote-applied workspace paths, never pushing."""
+    unique_paths = list(dict.fromkeys(p for p in paths if p))
+    if not unique_paths:
+        return AutoCommitResult("noop")
+
+    git_root = get_git_repo_root(workspace)
+    if git_root is None:
+        return AutoCommitResult("skipped", reason="not a git repository")
+
+    workspace_resolved = workspace.resolve()
+    rel_paths: list[str] = []
+    for raw in unique_paths:
+        try:
+            rel = (workspace_resolved / raw).relative_to(git_root).as_posix()
+        except ValueError:
+            continue
+        rel_paths.append(rel)
+    if not rel_paths:
+        return AutoCommitResult("skipped", reason="no paths inside git repository")
+
+    git_dir = _resolve_git_dir(git_root)
+    if git_dir is None:
+        return AutoCommitResult("skipped", reason="cannot resolve git directory")
+    if (git_dir / "index.lock").exists():
+        return AutoCommitResult("skipped", reason="git index.lock exists")
+    if any((git_dir / name).is_file() for name in _IN_PROGRESS_GIT_FILES) or any(
+        (git_dir / name).is_dir() for name in _IN_PROGRESS_GIT_DIRS
+    ):
+        return AutoCommitResult("skipped", reason="git operation in progress")
+
+    active_paths = _filter_gitignored(git_root, rel_paths)
+    if not active_paths:
+        return AutoCommitResult("noop", reason="all paths are gitignored")
+
+    active_paths = _filter_existing_or_tracked(git_root, active_paths)
+    if not active_paths:
+        return AutoCommitResult("noop")
+
+    pathspec_bytes = b"\0".join(p.encode("utf-8") for p in active_paths) + b"\0"
+
+    try:
+        add_res = _run_git(
+            git_root,
+            ("add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"),
+            input_bytes=pathspec_bytes,
+        )
+        if add_res.returncode != 0:
+            err = add_res.stderr.decode("utf-8", errors="replace").strip()
+            return AutoCommitResult("failed", reason=err or "git add failed")
+
+        has_head = _run_git(git_root, ("rev-parse", "--verify", "HEAD")).returncode == 0
+        if has_head:
+            diff_res = _run_git(git_root, ("diff", "--cached", "--name-only", "-z"))
+            if diff_res.returncode != 0:
+                err = diff_res.stderr.decode("utf-8", errors="replace").strip()
+                return AutoCommitResult("failed", reason=err or "git diff failed")
+            changed = [
+                item.decode("utf-8", errors="replace")
+                for item in diff_res.stdout.split(b"\0")
+                if item
+            ]
+            if not any(_matches_pathspec(c, active_paths) for c in changed):
+                return AutoCommitResult("noop")
+        else:
+            ls_res = _run_git(git_root, ("ls-files", "--cached", "-z"))
+            if ls_res.returncode != 0:
+                err = ls_res.stderr.decode("utf-8", errors="replace").strip()
+                return AutoCommitResult("failed", reason=err or "git ls-files failed")
+            staged = [
+                item.decode("utf-8", errors="replace")
+                for item in ls_res.stdout.split(b"\0")
+                if item
+            ]
+            if not any(_matches_pathspec(s, active_paths) for s in staged):
+                return AutoCommitResult("noop")
+
+        noun = "change" if len(active_paths) == 1 else "changes"
+        message = (
+            f"sync: apply {len(active_paths)} remote {noun}\n\n"
+            f"Aikito-Sync-Revision: {revision}"
+        )
+        commit_res = _run_git(
+            git_root,
+            (
+                "commit",
+                "--only",
+                "-m",
+                message,
+                "--pathspec-from-file=-",
+                "--pathspec-file-nul",
+            ),
+            input_bytes=pathspec_bytes,
+        )
+        if commit_res.returncode != 0:
+            err = (
+                commit_res.stderr.decode("utf-8", errors="replace").strip()
+                or commit_res.stdout.decode("utf-8", errors="replace").strip()
+            )
+            return AutoCommitResult("failed", reason=err or "git commit failed")
+
+        sha_res = _run_git(git_root, ("rev-parse", "--short", "HEAD"))
+        sha = (
+            sha_res.stdout.decode("utf-8", errors="replace").strip()
+            if sha_res.returncode == 0
+            else None
+        )
+        return AutoCommitResult("committed", commit_sha=sha or None)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return AutoCommitResult("failed", reason=str(exc))
