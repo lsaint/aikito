@@ -30,13 +30,13 @@ Each scope stores atomic notes under `notes/`. These files are the complete sour
 
 Retrieve proactively when historical knowledge could materially affect judgment (familiar modules, recurring issues, user preferences, architecture constraints, past decisions). Read only what is relevant to the current task; never load all memories by default.
 
-Knowledge is usually worth persisting when it is likely to matter again, changes future judgment, and is not trivial to recover from the current environment. Prefer verified knowledge; explicit user decisions and preferences are authoritative for their own scope.
+Knowledge is usually worth persisting when it is likely to matter again, changes future judgment, and is not trivial to recover from the current or an unrelated repository. Prefer verified knowledge; explicit user decisions and preferences are authoritative for their own scope.
 
 Do **NOT** record:
 
 - Temporary debugging outputs, transient task progress, or modified file lists.
 - Unverified hypotheses or rapidly shifting guesses.
-- Facts easily readable from current codebase inspection.
+- Facts easily readable from the current project repository.
 - Content already covered in project documentation, specs, or references consulted during the task. Treat those documents as the authoritative source of truth and record only unwritten decisions, non-obvious trade-offs, or pointers; never sweep or inspect documentation solely to prove uniqueness.
 - Passwords, tokens, API keys, or other sensitive credentials.
 
