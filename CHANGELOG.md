@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.64.3] - 2026-12-01
+
+### Added
+
+- Reported storage quota errors (`quota_exceeded`) with user-facing plan limit explanations and sent the host name as the device name during browser pairing.
+
+### Changed
+
+- Clarified cross-project persistence scope in the bundled `durable-memory` skill.
+
+### Fixed
+
+- Cleared pending sync commits rejected by storage quota across plaintext, encrypted, recovery, and encrypted vault initialization paths.
+- Hid the console window for the Windows Task Scheduler sync worker.
+
 ## [1.64.2] - 2026-11-20
 
 ### Changed
