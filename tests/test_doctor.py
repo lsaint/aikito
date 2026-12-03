@@ -1265,6 +1265,31 @@ class CrossNoteWikilinkTest(unittest.TestCase):
         ]
         self.assertEqual(fails, [])
 
+    def test_cross_scope_links(self) -> None:
+        from aikito.doctor import check_memory_integrity
+
+        for proj in ("alpha", "beta"):
+            (self.aikito_dir / "projects" / proj / "memory" / "notes").mkdir(
+                parents=True
+            )
+        alpha = self.aikito_dir / "projects" / "alpha" / "memory" / "notes"
+        beta = self.aikito_dir / "projects" / "beta" / "memory" / "notes"
+        (self.notes_dir / "g-note.md").write_text("x")
+        (beta / "b-note.md").write_text("x")
+        (alpha / "a-note.md").write_text(
+            "[[g-note]] [[global/g-note]] [[beta/b-note]] "
+            "[[beta/ghost]] [[nope]]"
+        )
+        section = check_memory_integrity(self.aikito_dir, self.home)
+        msgs = [
+            f.message
+            for f in section.findings
+            if f.status == "FAIL" and "links to" in f.message
+        ]
+        self.assertEqual(len(msgs), 2, msg=msgs)
+        self.assertTrue(any("[[beta/ghost]]" in m for m in msgs))
+        self.assertTrue(any("[[nope]]" in m for m in msgs))
+
 
 # ---------------------------------------------------------------------------
 # check_memory_integrity (freshness) tests

@@ -59,7 +59,7 @@ If worthwhile project-specific knowledge has nowhere to go because project memor
 - Use stable lowercase kebab-case note names (filename stems) of at most 50 characters (e.g., `payment-idempotency`).
 - In project memory, omit the project name as a filename prefix unless it prevents a real ambiguity within that project.
 - Use titles that state the durable idea clearly and stay recognizable in search results or wikilinks; explain scope, rationale, and actionable guidance in the body.
-- Reference other notes with Obsidian-style wikilinks: `[[note-name]]` or `[[note-name|Display Text]]`.
+- Reference other notes with Obsidian-style wikilinks: `[[note-name]]` or `[[note-name|Display Text]]`. A bare name resolves in the same scope, then Global; use `[[project-name/note-name]]` or `[[global/note-name]]` to link across scopes.
 
 When duplication is plausible, check related notes first and prefer updating or consolidating existing knowledge over adding another note. Correct obsolete content directly and repair related links as needed; Git history replaces in-note changelogs.
 

@@ -213,6 +213,9 @@ aikito doctor
 aikito doctor --fix
 ```
 
+`doctor` resolves a bare `[[note]]` in the note's own scope, then Global;
+`[[project-name/note]]` and `[[global/note]]` link across scopes.
+
 `doctor --fix` repairs supported workspace configuration issues but does not
 rewrite note content or remove dangling wikilinks. Older workspaces may retain
 `memory/index.md`; Aikito preserves it as user data but no longer reads,

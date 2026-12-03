@@ -683,25 +683,46 @@ def check_memory_integrity(
                     )
 
     # Cross-note wikilinks can rot silently when a target is renamed or removed.
-    for scope_dir, scope_label, _proj_folder in scope_dirs:
+    # Resolution: [[global/x]] and [[project/x]] are explicit; bare [[x]] checks
+    # the note's own scope first, then Global.
+    stems_by_scope: dict[str, set[str]] = {}
+    for scope_dir, scope_label, proj_folder in scope_dirs:
+        key = "global" if proj_folder is None else proj_folder.name
+        notes_dir = scope_dir / "notes"
+        stems_by_scope[key] = (
+            {p.stem for p in notes_dir.glob("*.md")} if notes_dir.is_dir() else set()
+        )
+
+    for scope_dir, scope_label, proj_folder in scope_dirs:
         notes_dir = scope_dir / "notes"
         if not notes_dir.is_dir():
             continue
-        note_stems = {p.stem for p in notes_dir.glob("*.md")}
+        own_key = "global" if proj_folder is None else proj_folder.name
         for note_file in sorted(notes_dir.glob("*.md")):
             body = note_file.read_text(encoding="utf-8", errors="ignore")
             referenced = {
                 m.group(1).strip()
                 for m in re.finditer(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", body)
             }
-            for target_stem in sorted(referenced):
-                if target_stem not in note_stems:
+            for target in sorted(referenced):
+                prefix, sep, name = target.partition("/")
+                if sep and prefix in stems_by_scope:
+                    found = name in stems_by_scope[prefix]
+                    hint_scope = prefix
+                else:
+                    name = target
+                    found = name in stems_by_scope[own_key] or (
+                        name in stems_by_scope["global"]
+                    )
+                    hint_scope = own_key
+                if not found:
                     findings.append(
                         _fail(
                             f"{scope_label} note '{note_file.stem}' links to "
-                            f"[[{target_stem}]] but that note does not exist",
-                            f"Write notes/{target_stem}.md if the topic is still worth keeping, "
-                            f"or edit {note_file.stem}.md to drop the [[{target_stem}]] link",
+                            f"[[{target}]] but that note does not exist",
+                            f"Write the '{hint_scope}' note '{name}' if the topic is "
+                            f"still worth keeping, or edit {note_file.stem}.md to "
+                            f"drop the [[{target}]] link",
                         )
                     )
 
