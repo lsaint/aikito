@@ -1,0 +1,177 @@
+{
+  "bool-false": {
+    "encode_toml": "value = false\n",
+    "payload_hash": "dcc96538abac7882e3bb32dfddc85dbf75c80a903a360d74189125b70469ad4b",
+    "payload_text": "value = false\n"
+  },
+  "bool-true": {
+    "encode_toml": "value = true\n",
+    "payload_hash": "defc9fd9ef7801e5bdc619492a2f2201348feee7b55b82ca1df377b6925a3686",
+    "payload_text": "value = true\n"
+  },
+  "date": {
+    "encode_toml": "value = 2026-09-29\n",
+    "payload_hash": "754f351de51d4e26a4fbc67a65ec83e0b4a9a2cd06e649272319c426db4d9e7b",
+    "payload_text": "value = 2026-09-29\n"
+  },
+  "datetime-naive": {
+    "encode_toml": "value = 2026-09-29T12:34:56\n",
+    "payload_hash": "00f8db32605945da2f82f191ab7d0fd820c561fd46a963c79469d6827e805632",
+    "payload_text": "value = 2026-09-29T12:34:56\n"
+  },
+  "datetime-utc": {
+    "encode_toml": "value = 2026-09-29T00:00:00+00:00\n",
+    "payload_hash": "d3f643b602da1304bee0844458e74f920a64784ce303047b5386e7100858a396",
+    "payload_text": "value = 2026-09-29T00:00:00+00:00\n"
+  },
+  "dict-empty": {
+    "encode_toml": "value = {  }\n",
+    "payload_hash": "695c0dd78ae30f0087efaba833decab70262c3e2c8c83e5b8366fa59834dfc0e",
+    "payload_text": "value = {  }\n"
+  },
+  "dict-mixed": {
+    "encode_toml": "value = { empty = [], other = { x = false } }\n",
+    "payload_hash": "8df434da8ed66dc60c7bdac05ab80ab18e875ad20858522d4a4f3fe9b2deb5f1",
+    "payload_text": "value = { empty = [], other = { x = false } }\n"
+  },
+  "dict-nested": {
+    "encode_toml": "value = { z = { y = [1, \"中文\"] }, a = true }\n",
+    "payload_hash": "3a645d9f63f4600f05e248eda84eee9a284b14f6181c36753008d2879a118056",
+    "payload_text": "value = { a = true, z = { y = [1, \"中文\"] } }\n"
+  },
+  "dict-quoted-keys": {
+    "encode_toml": "value = { \"a.b\" = 1, \"with space\" = 2 }\n",
+    "payload_hash": "c70ca250f50b0ede3b214f35789ccfbb08043085c83246816aaf2157cefd2aaf",
+    "payload_text": "value = { \"a.b\" = 1, \"with space\" = 2 }\n"
+  },
+  "dict-unsorted": {
+    "encode_toml": "value = { b = 1, a = 2 }\n",
+    "payload_hash": "a68bba13a086b4755d188fbf42884ef20ceb4f832958fc3cccc39be115bad4e1",
+    "payload_text": "value = { a = 2, b = 1 }\n"
+  },
+  "float-exp-large": {
+    "encode_toml": "value = 1e+20\n",
+    "payload_hash": "55afe21942f0299342ea3d5940b1474f19c89a582bb50fa858ac4032d9de6d73",
+    "payload_text": "value = 1e+20\n"
+  },
+  "float-exp-small": {
+    "encode_toml": "value = 1e-07\n",
+    "payload_hash": "eab28c2819617b679650e9ea15fe64a60a58c994b64e6a8f4d77e2b25d52c45c",
+    "payload_text": "value = 1e-07\n"
+  },
+  "float-inf": {
+    "encode_toml": "value = inf\n",
+    "payload_hash": "7d83ed4ef724ea704a25e992ac64b50dea5b9532cd9b7e28337a840e8a3901a0",
+    "payload_text": "value = inf\n"
+  },
+  "float-nan": {
+    "encode_toml": "value = nan\n",
+    "payload_hash": "42f1256359d00e5547c38bb774bd767b6851493880cec72d905aefe7937913ba",
+    "payload_text": "value = nan\n"
+  },
+  "float-neg": {
+    "encode_toml": "value = -2.25\n",
+    "payload_hash": "8f7d1e842bc81964590e9840d786d15ec341b98f0e3ea48030cb5f286326d78e",
+    "payload_text": "value = -2.25\n"
+  },
+  "float-neg-inf": {
+    "encode_toml": "value = -inf\n",
+    "payload_hash": "37f95575a0dbc498dfa8e9492049c2183eea00edb7bb046b45acc043bcc57421",
+    "payload_text": "value = -inf\n"
+  },
+  "float-neg-zero": {
+    "encode_toml": "value = -0.0\n",
+    "payload_hash": "ec9851925255251d6f9d095eb08b5b24e18bd299a0acd4ca484ed09284f2a5bc",
+    "payload_text": "value = -0.0\n"
+  },
+  "float-simple": {
+    "encode_toml": "value = 1.5\n",
+    "payload_hash": "cafefe1740cb708e005ae651497a86dc841121ef4b141cc55f07d68d58116526",
+    "payload_text": "value = 1.5\n"
+  },
+  "float-zero": {
+    "encode_toml": "value = 0.0\n",
+    "payload_hash": "6fdf40b0212b26bfe6127a9c74c550cbcbaba62d2cb10c6f02d8c92513798b65",
+    "payload_text": "value = 0.0\n"
+  },
+  "int-large": {
+    "encode_toml": "value = 9007199254740993\n",
+    "payload_hash": "88318b262cf7dbd858e0039952d53d3c846213f273515dacdb73359962be620f",
+    "payload_text": "value = 9007199254740993\n"
+  },
+  "int-negative": {
+    "encode_toml": "value = -1\n",
+    "payload_hash": "5e797a81d8a3db1dc5e90750f579bc4bd9dbfa46f4d8fdb9c7027d6b67ce35a5",
+    "payload_text": "value = -1\n"
+  },
+  "int-zero": {
+    "encode_toml": "value = 0\n",
+    "payload_hash": "8d58b6aa099cfaf05c76ba4e5eaa66fdf47d9719eec90f10c1937852552dda33",
+    "payload_text": "value = 0\n"
+  },
+  "list-empty": {
+    "encode_toml": "value = []\n",
+    "payload_hash": "b7c9ab50cb19cb1451003adb393e04b92e0f4fcc37b4e07edceeb6e392118116",
+    "payload_text": "value = []\n"
+  },
+  "list-mixed": {
+    "encode_toml": "value = [true, 1, 1.0, \"text\"]\n",
+    "payload_hash": "f9309efebc6a66698b7e1e8cb369e0f2166f429217a5801199e0b95f1cf62845",
+    "payload_text": "value = [true, 1, 1.0, \"text\"]\n"
+  },
+  "list-nested": {
+    "encode_toml": "value = [[1, 2], [\"a\", \"b\"]]\n",
+    "payload_hash": "779efe305c2e66d07ded7d485b8f533a26a199070f4008082db9133e758942f4",
+    "payload_text": "value = [[1, 2], [\"a\", \"b\"]]\n"
+  },
+  "str-backslash": {
+    "encode_toml": "value = \"back\\\\slash\"\n",
+    "payload_hash": "594958688c089f7b6cc256f2673a9178ce77103b87167e655db18afc6a9fff68",
+    "payload_text": "value = \"back\\\\slash\"\n"
+  },
+  "str-cjk": {
+    "encode_toml": "value = \"中文内容\"\n",
+    "payload_hash": "3b3601465379d8c7b053bb30fb2b0bedb7427a117c1dee2ad718550d525539c4",
+    "payload_text": "value = \"中文内容\"\n"
+  },
+  "str-control": {
+    "encode_toml": "value = \"ctrl\\u0000\\u001f\"\n",
+    "payload_hash": "1f80f8b7870627acb45d342ba981dea29371c8ca415b731a600a571299ccb458",
+    "payload_text": "value = \"ctrl\\u0000\\u001f\"\n"
+  },
+  "str-empty": {
+    "encode_toml": "value = \"\"\n",
+    "payload_hash": "ce7832908f667c5d94d66455a7f86bdee4a885609bc3654dc4dc6c042bb7d0c5",
+    "payload_text": "value = \"\"\n"
+  },
+  "str-newline": {
+    "encode_toml": "value = \"line\\nbreak\"\n",
+    "payload_hash": "e46b0a357017e2dfbb086ae75862c21e8be6e54f0020617596cb4c5aad7b68b4",
+    "payload_text": "value = \"line\\nbreak\"\n"
+  },
+  "str-plain": {
+    "encode_toml": "value = \"plain\"\n",
+    "payload_hash": "84c15896c4c22a0cf4ca14e681f03332fd37b3e74e663eae05b680789e4ec96d",
+    "payload_text": "value = \"plain\"\n"
+  },
+  "str-quote": {
+    "encode_toml": "value = \"quote\\\"inside\"\n",
+    "payload_hash": "56a795d95bd58bf345449e0eae048e2ed8d9369b4349912bcd6586e47ccf3076",
+    "payload_text": "value = \"quote\\\"inside\"\n"
+  },
+  "str-tab": {
+    "encode_toml": "value = \"tab\\there\"\n",
+    "payload_hash": "c36ede0eb3f936f97bb71b999355a816f2cc15931282b7eb1a24e3cd3dd6222d",
+    "payload_text": "value = \"tab\\there\"\n"
+  },
+  "str-unicode-sep": {
+    "encode_toml": "value = \"sep  \"\n",
+    "payload_hash": "b3e8bb791f439ca896f385648f99a6c26aa5a908336804fa2ff2ca88b6b16210",
+    "payload_text": "value = \"sep  \"\n"
+  },
+  "time": {
+    "encode_toml": "value = 12:34:56\n",
+    "payload_hash": "138ba73b9d85cdde56f7b62c54029637c694a5a296872813e372412c567bdbb8",
+    "payload_text": "value = 12:34:56\n"
+  }
+}

@@ -1,0 +1,744 @@
+{
+  "edit": {
+    "adopt-field/append-missing-section": {
+      "ok": "a = 1\n\n[t]\nk = \"v\"\n"
+    },
+    "adopt-field/dict-value": {
+      "ok": "[t]\nd = { x = 1 }\n"
+    },
+    "adopt-field/insert-missing-key": {
+      "ok": "[t]\na = 1\n\nc = 3\n[u]\nb = 2\n"
+    },
+    "adopt-field/replace-with-comment": {
+      "ok": "[t]\nkey = 9 # keep me\nother = 2\n"
+    },
+    "adopt-field/root-field": {
+      "ok": "a = 1\nb = 2\n"
+    },
+    "candidate-path/append-table": {
+      "ok": "[paths]\npath_1 = \"/a\"\npath_2 = \"/b\"\n"
+    },
+    "candidate-path/dedup-exact": {
+      "ok": null
+    },
+    "candidate-path/inline-dict": {
+      "ok": "paths = { path_1 = \"/a\", path_2 = \"/b\" }\n"
+    },
+    "candidate-path/legacy-path-scalar": {
+      "ok": "paths = [\n    \"/a\",\n    \"/b\",\n]\n"
+    },
+    "candidate-path/no-paths-root": {
+      "ok": "name = \"p\"\npaths = [\n    \"/b\",\n]\n"
+    },
+    "mcp-remove/remove-absent": {
+      "ok": "[a]\nx = 1\n"
+    },
+    "mcp-remove/remove-last": {
+      "ok": "[a]\nx = 1\n\n"
+    },
+    "mcp-remove/remove-middle": {
+      "ok": "[a]\nx = 1\n\n[b]\ny = 2\n"
+    },
+    "mcp-update/append-empty": {
+      "ok": "[mcp_servers.srv]\nurl = \"https://x\"\n"
+    },
+    "mcp-update/append-no-newline": {
+      "ok": "x = 1\n\n\n[mcp_servers.srv]\nurl = \"https://x\"\n"
+    },
+    "mcp-update/fail-closed-list": {
+      "error": "MCPConfigError",
+      "message": "Unsupported managed TOML value: ['a']"
+    },
+    "mcp-update/header-trailing-comment": {
+      "ok": "[mcp_servers.srv]\nurl = \"new\"\n"
+    },
+    "mcp-update/replace-preserve-next": {
+      "ok": "[mcp_servers.srv]\nurl = \"new\"\n[other]\nx = 1\n"
+    },
+    "skills/append-end": {
+      "ok": "x = 1\n\nskills = [\n    \"a\"\n]\n"
+    },
+    "skills/empty-list": {
+      "ok": "skills = []\n"
+    },
+    "skills/empty-text": {
+      "ok": "skills = [\n    \"a\"\n]\n"
+    },
+    "skills/insert-before-table": {
+      "ok": "skills = [\n    \"a\"\n]\n\n[other]\nx = 1\n"
+    },
+    "skills/replace-multiline": {
+      "ok": "# header comment\nskills = [\n    \"b\",\n    \"c\"\n]\n\n[other]\nx = 1\n"
+    },
+    "skills/replace-single-line": {
+      "ok": "skills = [\n    \"b\"\n]\n"
+    },
+    "skills/scalar-fallback": {
+      "ok": "skills = [\n    \"b\"\n]\n"
+    },
+    "subagent-remove/remove-absent": {
+      "ok": "[subagents.bar]\ndescription = \"e\"\n"
+    },
+    "subagent-remove/remove-last-placeholder": {
+      "ok": "[subagents]\n"
+    },
+    "subagent-remove/remove-with-subtables": {
+      "ok": "[subagents.bar]\ndescription = \"e\"\n"
+    }
+  },
+  "keys": {
+    "": "\"\"",
+    "123": "123",
+    "back\\slash": "\"back\\\\slash\"",
+    "mix中文": "mix中文",
+    "plain": "plain",
+    "quote\"key": "\"quote\\\"key\"",
+    "with space": "\"with space\"",
+    "with-dash": "with-dash",
+    "with.dot": "\"with.dot\"",
+    "with_underscore": "with_underscore",
+    "中文": "中文"
+  },
+  "render": {
+    "bool-false": {
+      "add": {
+        "ok": "false"
+      },
+      "adopt": {
+        "ok": "false"
+      },
+      "mcp": {
+        "ok": "false"
+      },
+      "registry": {
+        "ok": "false"
+      },
+      "toml_render": {
+        "ok": "false"
+      }
+    },
+    "bool-true": {
+      "add": {
+        "ok": "true"
+      },
+      "adopt": {
+        "ok": "true"
+      },
+      "mcp": {
+        "ok": "true"
+      },
+      "registry": {
+        "ok": "true"
+      },
+      "toml_render": {
+        "ok": "true"
+      }
+    },
+    "date": {
+      "add": {
+        "ok": "\"2026-09-29\""
+      },
+      "adopt": {
+        "ok": "\"2026-09-29\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: datetime.date(2026, 9, 29)"
+      },
+      "registry": {
+        "ok": "2026-09-29"
+      },
+      "toml_render": {
+        "ok": "2026-09-29"
+      }
+    },
+    "datetime-naive": {
+      "add": {
+        "ok": "\"2026-09-29 12:34:56\""
+      },
+      "adopt": {
+        "ok": "\"2026-09-29 12:34:56\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: datetime.datetime(2026, 9, 29, 12, 34, 56)"
+      },
+      "registry": {
+        "ok": "2026-09-29 12:34:56"
+      },
+      "toml_render": {
+        "ok": "2026-09-29T12:34:56"
+      }
+    },
+    "datetime-utc": {
+      "add": {
+        "ok": "\"2026-09-29 00:00:00+00:00\""
+      },
+      "adopt": {
+        "ok": "\"2026-09-29 00:00:00+00:00\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: datetime.datetime(2026, 9, 29, 0, 0, tzinfo=datetime.timezone.utc)"
+      },
+      "registry": {
+        "ok": "2026-09-29 00:00:00+00:00"
+      },
+      "toml_render": {
+        "ok": "2026-09-29T00:00:00+00:00"
+      }
+    },
+    "dict-empty": {
+      "add": {
+        "ok": "{  }"
+      },
+      "adopt": {
+        "ok": "{  }"
+      },
+      "mcp": {
+        "ok": "{  }"
+      },
+      "registry": {
+        "ok": "{}"
+      },
+      "toml_render": {
+        "ok": "{  }"
+      }
+    },
+    "dict-mixed": {
+      "add": {
+        "ok": "{ empty = [], other = { x = false } }"
+      },
+      "adopt": {
+        "ok": "{ empty = [], other = { x = false } }"
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: []"
+      },
+      "registry": {
+        "ok": "{'empty': [], 'other': {'x': False}}"
+      },
+      "toml_render": {
+        "ok": "{ empty = [], other = { x = false } }"
+      }
+    },
+    "dict-nested": {
+      "add": {
+        "ok": "{ a = true, z = { y = [1, \"中文\"] } }"
+      },
+      "adopt": {
+        "ok": "{ a = true, z = { y = [1, \"中文\"] } }"
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: [1, '中文']"
+      },
+      "registry": {
+        "ok": "{'z': {'y': [1, '中文']}, 'a': True}"
+      },
+      "toml_render": {
+        "ok": "{ z = { y = [1, \"中文\"] }, a = true }"
+      }
+    },
+    "dict-quoted-keys": {
+      "add": {
+        "ok": "{ \"a.b\" = 1, \"with space\" = 2 }"
+      },
+      "adopt": {
+        "ok": "{ \"a.b\" = 1, \"with space\" = 2 }"
+      },
+      "mcp": {
+        "ok": "{ \"a.b\" = 1, \"with space\" = 2 }"
+      },
+      "registry": {
+        "ok": "{'a.b': 1, 'with space': 2}"
+      },
+      "toml_render": {
+        "ok": "{ \"a.b\" = 1, \"with space\" = 2 }"
+      }
+    },
+    "dict-unsorted": {
+      "add": {
+        "ok": "{ a = 2, b = 1 }"
+      },
+      "adopt": {
+        "ok": "{ a = 2, b = 1 }"
+      },
+      "mcp": {
+        "ok": "{ \"b\" = 1, \"a\" = 2 }"
+      },
+      "registry": {
+        "ok": "{'b': 1, 'a': 2}"
+      },
+      "toml_render": {
+        "ok": "{ b = 1, a = 2 }"
+      }
+    },
+    "float-exp-large": {
+      "add": {
+        "ok": "1e+20"
+      },
+      "adopt": {
+        "ok": "1e+20"
+      },
+      "mcp": {
+        "ok": "1e+20"
+      },
+      "registry": {
+        "ok": "1e+20"
+      },
+      "toml_render": {
+        "ok": "1e+20"
+      }
+    },
+    "float-exp-small": {
+      "add": {
+        "ok": "1e-07"
+      },
+      "adopt": {
+        "ok": "1e-07"
+      },
+      "mcp": {
+        "ok": "1e-07"
+      },
+      "registry": {
+        "ok": "1e-07"
+      },
+      "toml_render": {
+        "ok": "1e-07"
+      }
+    },
+    "float-inf": {
+      "add": {
+        "ok": "inf"
+      },
+      "adopt": {
+        "ok": "inf"
+      },
+      "mcp": {
+        "ok": "inf"
+      },
+      "registry": {
+        "ok": "inf"
+      },
+      "toml_render": {
+        "ok": "inf"
+      }
+    },
+    "float-nan": {
+      "add": {
+        "ok": "nan"
+      },
+      "adopt": {
+        "ok": "nan"
+      },
+      "mcp": {
+        "ok": "nan"
+      },
+      "registry": {
+        "ok": "nan"
+      },
+      "toml_render": {
+        "ok": "nan"
+      }
+    },
+    "float-neg": {
+      "add": {
+        "ok": "-2.25"
+      },
+      "adopt": {
+        "ok": "-2.25"
+      },
+      "mcp": {
+        "ok": "-2.25"
+      },
+      "registry": {
+        "ok": "-2.25"
+      },
+      "toml_render": {
+        "ok": "-2.25"
+      }
+    },
+    "float-neg-inf": {
+      "add": {
+        "ok": "-inf"
+      },
+      "adopt": {
+        "ok": "-inf"
+      },
+      "mcp": {
+        "ok": "-inf"
+      },
+      "registry": {
+        "ok": "-inf"
+      },
+      "toml_render": {
+        "ok": "-inf"
+      }
+    },
+    "float-neg-zero": {
+      "add": {
+        "ok": "-0.0"
+      },
+      "adopt": {
+        "ok": "-0.0"
+      },
+      "mcp": {
+        "ok": "-0.0"
+      },
+      "registry": {
+        "ok": "-0.0"
+      },
+      "toml_render": {
+        "ok": "-0.0"
+      }
+    },
+    "float-simple": {
+      "add": {
+        "ok": "1.5"
+      },
+      "adopt": {
+        "ok": "1.5"
+      },
+      "mcp": {
+        "ok": "1.5"
+      },
+      "registry": {
+        "ok": "1.5"
+      },
+      "toml_render": {
+        "ok": "1.5"
+      }
+    },
+    "float-zero": {
+      "add": {
+        "ok": "0.0"
+      },
+      "adopt": {
+        "ok": "0.0"
+      },
+      "mcp": {
+        "ok": "0.0"
+      },
+      "registry": {
+        "ok": "0.0"
+      },
+      "toml_render": {
+        "ok": "0.0"
+      }
+    },
+    "int-large": {
+      "add": {
+        "ok": "9007199254740993"
+      },
+      "adopt": {
+        "ok": "9007199254740993"
+      },
+      "mcp": {
+        "ok": "9007199254740993"
+      },
+      "registry": {
+        "ok": "9007199254740993"
+      },
+      "toml_render": {
+        "ok": "9007199254740993"
+      }
+    },
+    "int-negative": {
+      "add": {
+        "ok": "-1"
+      },
+      "adopt": {
+        "ok": "-1"
+      },
+      "mcp": {
+        "ok": "-1"
+      },
+      "registry": {
+        "ok": "-1"
+      },
+      "toml_render": {
+        "ok": "-1"
+      }
+    },
+    "int-zero": {
+      "add": {
+        "ok": "0"
+      },
+      "adopt": {
+        "ok": "0"
+      },
+      "mcp": {
+        "ok": "0"
+      },
+      "registry": {
+        "ok": "0"
+      },
+      "toml_render": {
+        "ok": "0"
+      }
+    },
+    "list-empty": {
+      "add": {
+        "ok": "[]"
+      },
+      "adopt": {
+        "ok": "[]"
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: []"
+      },
+      "registry": {
+        "ok": "[]"
+      },
+      "toml_render": {
+        "ok": "[]"
+      }
+    },
+    "list-mixed": {
+      "add": {
+        "ok": "[true, 1, 1.0, \"text\"]"
+      },
+      "adopt": {
+        "ok": "[true, 1, 1.0, \"text\"]"
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: [True, 1, 1.0, 'text']"
+      },
+      "registry": {
+        "ok": "[true, 1, 1.0, \"text\"]"
+      },
+      "toml_render": {
+        "ok": "[true, 1, 1.0, \"text\"]"
+      }
+    },
+    "list-nested": {
+      "add": {
+        "ok": "[[1, 2], [\"a\", \"b\"]]"
+      },
+      "adopt": {
+        "ok": "[[1, 2], [\"a\", \"b\"]]"
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: [[1, 2], ['a', 'b']]"
+      },
+      "registry": {
+        "ok": "[[1, 2], [\"a\", \"b\"]]"
+      },
+      "toml_render": {
+        "ok": "[[1, 2], [\"a\", \"b\"]]"
+      }
+    },
+    "none": {
+      "add": {
+        "ok": "\"None\""
+      },
+      "adopt": {
+        "ok": "\"None\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: None"
+      },
+      "registry": {
+        "ok": "None"
+      },
+      "toml_render": {
+        "ok": "\"None\""
+      }
+    },
+    "str-backslash": {
+      "add": {
+        "ok": "\"back\\\\slash\""
+      },
+      "adopt": {
+        "ok": "\"back\\\\slash\""
+      },
+      "mcp": {
+        "ok": "\"back\\\\slash\""
+      },
+      "registry": {
+        "ok": "\"back\\\\slash\""
+      },
+      "toml_render": {
+        "ok": "\"back\\\\slash\""
+      }
+    },
+    "str-cjk": {
+      "add": {
+        "ok": "\"中文内容\""
+      },
+      "adopt": {
+        "ok": "\"中文内容\""
+      },
+      "mcp": {
+        "ok": "\"中文内容\""
+      },
+      "registry": {
+        "ok": "\"\\u4e2d\\u6587\\u5185\\u5bb9\""
+      },
+      "toml_render": {
+        "ok": "\"中文内容\""
+      }
+    },
+    "str-control": {
+      "add": {
+        "ok": "\"ctrl\\u0000\\u001f\""
+      },
+      "adopt": {
+        "ok": "\"ctrl\\u0000\\u001f\""
+      },
+      "mcp": {
+        "ok": "\"ctrl\\u0000\\u001f\""
+      },
+      "registry": {
+        "ok": "\"ctrl\\u0000\\u001f\""
+      },
+      "toml_render": {
+        "ok": "\"ctrl\\u0000\\u001f\""
+      }
+    },
+    "str-empty": {
+      "add": {
+        "ok": "\"\""
+      },
+      "adopt": {
+        "ok": "\"\""
+      },
+      "mcp": {
+        "ok": "\"\""
+      },
+      "registry": {
+        "ok": "\"\""
+      },
+      "toml_render": {
+        "ok": "\"\""
+      }
+    },
+    "str-newline": {
+      "add": {
+        "ok": "\"line\\nbreak\""
+      },
+      "adopt": {
+        "ok": "\"line\\nbreak\""
+      },
+      "mcp": {
+        "ok": "\"line\\nbreak\""
+      },
+      "registry": {
+        "ok": "\"line\\nbreak\""
+      },
+      "toml_render": {
+        "ok": "\"line\\nbreak\""
+      }
+    },
+    "str-plain": {
+      "add": {
+        "ok": "\"plain\""
+      },
+      "adopt": {
+        "ok": "\"plain\""
+      },
+      "mcp": {
+        "ok": "\"plain\""
+      },
+      "registry": {
+        "ok": "\"plain\""
+      },
+      "toml_render": {
+        "ok": "\"plain\""
+      }
+    },
+    "str-quote": {
+      "add": {
+        "ok": "\"quote\\\"inside\""
+      },
+      "adopt": {
+        "ok": "\"quote\\\"inside\""
+      },
+      "mcp": {
+        "ok": "\"quote\\\"inside\""
+      },
+      "registry": {
+        "ok": "\"quote\\\"inside\""
+      },
+      "toml_render": {
+        "ok": "\"quote\\\"inside\""
+      }
+    },
+    "str-tab": {
+      "add": {
+        "ok": "\"tab\\there\""
+      },
+      "adopt": {
+        "ok": "\"tab\\there\""
+      },
+      "mcp": {
+        "ok": "\"tab\\there\""
+      },
+      "registry": {
+        "ok": "\"tab\\there\""
+      },
+      "toml_render": {
+        "ok": "\"tab\\there\""
+      }
+    },
+    "str-unicode-sep": {
+      "add": {
+        "ok": "\"sep  \""
+      },
+      "adopt": {
+        "ok": "\"sep  \""
+      },
+      "mcp": {
+        "ok": "\"sep  \""
+      },
+      "registry": {
+        "ok": "\"sep\\u2028\\u2029\""
+      },
+      "toml_render": {
+        "ok": "\"sep  \""
+      }
+    },
+    "time": {
+      "add": {
+        "ok": "\"12:34:56\""
+      },
+      "adopt": {
+        "ok": "\"12:34:56\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: datetime.time(12, 34, 56)"
+      },
+      "registry": {
+        "ok": "12:34:56"
+      },
+      "toml_render": {
+        "ok": "12:34:56"
+      }
+    },
+    "unknown-type": {
+      "add": {
+        "ok": "\"weird\""
+      },
+      "adopt": {
+        "ok": "\"weird\""
+      },
+      "mcp": {
+        "error": "MCPConfigError",
+        "message": "Unsupported managed TOML value: StableStr()"
+      },
+      "registry": {
+        "ok": "weird"
+      },
+      "toml_render": {
+        "ok": "\"weird\""
+      }
+    }
+  }
+}
