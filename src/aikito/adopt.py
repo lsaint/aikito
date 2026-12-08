@@ -8,7 +8,6 @@ Supports --dry-run for previewing adoption changes without modifying workspace f
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 import sys
@@ -34,6 +33,7 @@ from .mcp.model import MCPConfigError
 from .mcp.redact import _environment_reference, is_credential_header
 from .render import render_finding_lines
 from .subagent_adapters import SUBAGENT_ADAPTERS
+from .toml_edit import format_toml_value
 from .templating import (
     load_default_memory_instruction,
     load_global_agents_template,
@@ -177,35 +177,6 @@ def _write_text_atomic(target: Path, content: str) -> None:
     temporary.replace(target)
 
 
-def _format_toml_key(key: str) -> str:
-    # Bare key in TOML allows A-Z, a-z, 0-9, _, -
-    is_bare = all(c.isalnum() or c in ("_", "-") for c in key) if key else False
-    if is_bare:
-        return key
-    return json.dumps(key, ensure_ascii=False)
-
-
-def _format_toml_value(val: Any) -> str:
-    if isinstance(val, str):
-        return json.dumps(val, ensure_ascii=False)
-    elif isinstance(val, bool):
-        return "true" if val else "false"
-    elif isinstance(val, (int, float)):
-        return str(val)
-    elif isinstance(val, list):
-        items = [_format_toml_value(x) for x in val]
-        return f"[{', '.join(items)}]"
-    elif isinstance(val, dict):
-        pairs = []
-        for k in sorted(val.keys()):
-            k_repr = _format_toml_key(str(k))
-            v_repr = _format_toml_value(val[k])
-            pairs.append(f"{k_repr} = {v_repr}")
-        return f"{{ {', '.join(pairs)} }}"
-    else:
-        return json.dumps(str(val), ensure_ascii=False)
-
-
 def render_mcp_server_file(
     srv: MCPServerAdoption,
 ) -> Tuple[Optional[str], str]:
@@ -222,11 +193,11 @@ def render_mcp_server_file(
         return None, f"[ERROR] Invalid MCP server name: {srv.server_name!r}"
     if not cfg.get("url") or not isinstance(cfg.get("url"), str):
         return None, f"[ERROR] MCP server '{srv.server_name}' requires a remote URL"
-    lines = [f"agents = {_format_toml_value(srv.agents)}"]
+    lines = [f"agents = {format_toml_value(srv.agents)}"]
 
     for key in ("command", "url", "args", "env", "transport", "headers"):
         if key in cfg and cfg[key] is not None:
-            lines.append(f"{key} = {_format_toml_value(cfg[key])}")
+            lines.append(f"{key} = {format_toml_value(cfg[key])}")
 
     if "overrides" in cfg and isinstance(cfg["overrides"], dict):
         for ag, ag_override in sorted(cfg["overrides"].items()):
@@ -240,11 +211,11 @@ def render_mcp_server_file(
                 if scalar_fields:
                     lines.append(f"\n[overrides.{ag}]")
                     for ok, ov in sorted(scalar_fields.items()):
-                        lines.append(f"{ok} = {_format_toml_value(ov)}")
+                        lines.append(f"{ok} = {format_toml_value(ov)}")
                 for nk, nv in sorted(nested_tables.items()):
                     lines.append(f"\n[overrides.{ag}.{nk}]")
                     for nok, nov in sorted(nv.items()):
-                        lines.append(f"{nok} = {_format_toml_value(nov)}")
+                        lines.append(f"{nok} = {format_toml_value(nov)}")
 
     srv_block = "\n".join(lines) + "\n"
 

@@ -20,23 +20,25 @@ import json
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 
-from aikito.add import (
-    _remove_subagent_from_toml,
-    format_toml_key,
-    format_toml_value,
-    update_skills_in_toml,
-)
-from aikito.adopt import _format_toml_value as adopt_format_toml_value
+from aikito.add import _remove_subagent_from_toml
 from aikito.mcp.adapters.toml import (
-    _toml_value as mcp_toml_value,
+    render_managed_value as mcp_toml_value,
     remove_toml_server,
     update_toml_server,
 )
 from aikito.mcp.model import MCPConfigError
 from aikito.project_config import add_candidate_path_to_content
 from aikito.registry import _toml_value as registry_toml_value
+from aikito.toml_edit import (
+    format_toml_key,
+    format_toml_value,
+    render_value,
+    update_skills_in_toml,
+)
+from aikito.toml_edit import format_toml_value as adopt_format_toml_value
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.payload import TomlPayload, payload_hash
-from aikito.workspace.toml_render import TomlValue, _adopt_field, _toml_value
+from aikito.workspace.toml_render import _adopt_field
 
 FIXTURE_CANONICAL = Path(__file__).parent / "fixtures/toml_canonical_golden.json"
 FIXTURE_LOCAL = Path(__file__).parent / "fixtures/toml_edit_characterization.json"
@@ -221,7 +223,7 @@ def generate() -> dict:
         render[label] = {
             "add": _render(format_toml_value, value),
             "adopt": _render(adopt_format_toml_value, value),
-            "toml_render": _render(_toml_value, value),
+            "toml_render": _render(render_value, value),
             "registry": _render(registry_toml_value, value),
             "mcp": _render(mcp_toml_value, value),
         }

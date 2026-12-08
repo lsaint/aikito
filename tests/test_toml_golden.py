@@ -22,8 +22,9 @@ import generate_toml_golden as gen
 
 from aikito.mcp.model import MCPConfigError
 from aikito.registry import add_missing_agent_fields
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.payload import PayloadError, TomlPayload, payload_hash
-from aikito.workspace.toml_render import TomlValue, _adopt_field
+from aikito.workspace.toml_render import _adopt_field
 
 FIXTURES = Path(__file__).parent / "fixtures"
 GOLDEN_CANONICAL = json.loads(
@@ -36,7 +37,7 @@ GOLDEN = json.loads(
 RENDERERS = {
     "add": gen.format_toml_value,
     "adopt": gen.adopt_format_toml_value,
-    "toml_render": gen._toml_value,
+    "toml_render": gen.render_value,
     "registry": gen.registry_toml_value,
     "mcp": gen.mcp_toml_value,
 }

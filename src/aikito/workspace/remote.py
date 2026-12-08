@@ -47,7 +47,7 @@ from .resources import (
     SKILL_FINGERPRINT_SCHEME,
 )
 
-from .toml_render import TomlValue
+from .canonical_toml import TomlValue
 from .payload import (
     ResourceDescriptor,
     ResourceMutation,

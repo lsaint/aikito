@@ -27,7 +27,7 @@ from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_store import InvalidContent, SnapshotExpired
 from aikito.workspace.resources import value_fingerprint
 from aikito.workspace.serialized_remote import SerializedRemoteStore
-from aikito.workspace.toml_render import TomlValue
+from aikito.workspace.canonical_toml import TomlValue
 
 
 @pytest.fixture(

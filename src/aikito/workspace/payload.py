@@ -28,7 +28,7 @@ from .resources import (
 )
 from .layout import content_digest
 from .skill_metadata import executable_fingerprint
-from .toml_render import TomlValue, _toml_value
+from .canonical_toml import TomlValue, canonical_value
 
 
 class PayloadError(ValueError):
@@ -71,7 +71,9 @@ class TomlPayload:
             document = tomllib.loads(self.text)
             if set(document) != {"value"}:
                 raise ValueError
-            canonical = f"value = {_toml_value(_canonical_value(document['value']))}\n"
+            canonical = (
+                f"value = {canonical_value(_canonical_value(document['value']))}\n"
+            )
             object.__setattr__(self, "text", canonical)
         except (TypeError, ValueError) as exc:
             raise PayloadError("Invalid typed TOML payload") from exc
@@ -79,7 +81,7 @@ class TomlPayload:
     @classmethod
     def from_value(cls, field: TomlValue) -> TomlPayload:
         return cls(
-            field.path, f"value = {_toml_value(_canonical_value(field.value))}\n"
+            field.path, f"value = {canonical_value(_canonical_value(field.value))}\n"
         )
 
     def field(self) -> TomlValue:
@@ -315,7 +317,7 @@ def credential_payload(payload: ResourcePayload) -> bool:
         field = payload.field()
         key = field.path[-1].rsplit(".", 1)[-1]
         return has_credential_bytes(
-            f"{key} = {_toml_value(field.value)}\n".encode("utf-8")
+            f"{key} = {canonical_value(field.value)}\n".encode("utf-8")
         )
     return False
 

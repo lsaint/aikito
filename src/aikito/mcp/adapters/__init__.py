@@ -50,7 +50,7 @@ from .jsonc import (
     update_pi_json_server,
 )
 from .toml import (
-    _toml_value,
+    render_managed_value,
     get_toml_server,
     remove_toml_server,
     update_toml_server,
@@ -85,7 +85,7 @@ __all__ = [
     "update_mcp_json_server",
     "update_pi_json_server",
     # toml
-    "_toml_value",
+    "render_managed_value",
     "get_toml_server",
     "remove_toml_server",
     "update_toml_server",

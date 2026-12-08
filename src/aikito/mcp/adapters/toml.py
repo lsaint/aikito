@@ -20,7 +20,7 @@ def get_toml_server(text: str, server_name: str) -> dict[str, Any] | None:
     return server
 
 
-def _toml_value(value: Any) -> str:
+def render_managed_value(value: Any) -> str:
     if isinstance(value, str):
         return json.dumps(value, ensure_ascii=False)
     if isinstance(value, bool):
@@ -29,7 +29,7 @@ def _toml_value(value: Any) -> str:
         return str(value)
     if isinstance(value, dict):
         entries = ", ".join(
-            f"{json.dumps(str(key))} = {_toml_value(item)}"
+            f"{json.dumps(str(key))} = {render_managed_value(item)}"
             for key, item in value.items()
         )
         return f"{{ {entries} }}"
@@ -38,7 +38,9 @@ def _toml_value(value: Any) -> str:
 
 def update_toml_server(text: str, server_name: str, desired: dict[str, Any]) -> str:
     header = f"[mcp_servers.{server_name}]"
-    body = "\n".join(f"{key} = {_toml_value(value)}" for key, value in desired.items())
+    body = "\n".join(
+        f"{key} = {render_managed_value(value)}" for key, value in desired.items()
+    )
     section = f"{header}\n{body}\n"
     header_pattern = re.compile(rf"(?m)^[ \t]*{re.escape(header)}[ \t]*(?:#.*)?$")
     match = header_pattern.search(text)

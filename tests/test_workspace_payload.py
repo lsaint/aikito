@@ -43,7 +43,7 @@ from aikito.workspace.resources import (
     snapshot_workspace,
     value_fingerprint,
 )
-from aikito.workspace.toml_render import TomlValue
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.transactions import _copy_resource
 from workspace_payload_smoke import source_workspace
 

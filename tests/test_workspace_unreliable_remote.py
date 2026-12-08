@@ -23,7 +23,7 @@ from aikito.workspace.remote_wire import validate_commit_result
 from aikito.workspace.replica_state import load_replica_state
 from aikito.workspace.resource_state import REPLICA_STATE
 from aikito.workspace.resources import value_fingerprint
-from aikito.workspace.toml_render import TomlValue
+from aikito.workspace.canonical_toml import TomlValue
 from test_workspace_remote_receipts import mutation, request
 from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace

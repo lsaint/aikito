@@ -45,7 +45,7 @@ from aikito.workspace.remote_store import (
 from aikito.workspace.remote_wire import build_commit_request
 from aikito.workspace.replica_state import ReplicaState, load_replica_state
 from aikito.workspace.resource_state import REPLICA_STATE
-from aikito.workspace.toml_render import TomlValue
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.resources import snapshot_workspace
 from aikito.skill_state import WorkspaceWriterLock
 from test_workspace_reconcile_fetch_scope import RecordingStore

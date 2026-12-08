@@ -22,12 +22,11 @@ from .transactions import (
     entry_type,
     version_at,
 )
+from .canonical_toml import TomlValue, canonical_value
 from .toml_render import (
-    TomlValue,
     document_values,
     render_merged_files,
     render_sync_file,
-    _toml_value,
 )
 from .resources import (
     Resource,
@@ -110,8 +109,10 @@ def credential_resources(
         value = content.values.get(identity)
         if value is not None:
             key = value.path[-1].rsplit(".", 1)[-1]
+            # Credential policy tracks transport bytes: use the same canonical
+            # encoding as payload.credential_payload, never file rendering.
             if has_credential_bytes(
-                f"{key} = {_toml_value(value.value)}\n".encode("utf-8")
+                f"{key} = {canonical_value(value.value)}\n".encode("utf-8")
             ):
                 result.add(identity)
             continue

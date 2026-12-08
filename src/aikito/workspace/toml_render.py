@@ -4,45 +4,15 @@ from __future__ import annotations
 
 import re
 import tomllib
-from datetime import date, time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..add import format_toml_key, format_toml_value, update_skills_in_toml
+from ..toml_edit import format_toml_key, render_value, update_skills_in_toml
 from ..project_config import add_candidate_path_to_content
+from .canonical_toml import TomlValue
 
 if TYPE_CHECKING:
     from .resource_write import ResourceWrite
-
-
-@dataclass(frozen=True, eq=False)
-class TomlValue:
-    """A field's actual key components and typed value, independent of files."""
-
-    path: tuple[str, ...]
-    value: object
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, TomlValue) and self.encode() == other.encode()
-
-    def encode(self) -> dict:
-        return {"path": list(self.path), "toml": f"value = {_toml_value(self.value)}\n"}
-
-    @classmethod
-    def decode(cls, raw: object) -> TomlValue:
-        if (
-            not isinstance(raw, dict)
-            or not isinstance(raw.get("path"), list)
-            or not raw["path"]
-            or any(not isinstance(key, str) for key in raw["path"])
-            or not isinstance(raw.get("toml"), str)
-        ):
-            raise ValueError("Invalid TOML resource value")
-        parsed = tomllib.loads(raw["toml"])
-        if set(parsed) != {"value"}:
-            raise ValueError("Invalid TOML resource value")
-        return cls(tuple(raw["path"]), parsed["value"])
 
 
 def document_values(
@@ -155,7 +125,7 @@ def render_sync_file(
         line + "\n" for line in text.splitlines() if line.lstrip().startswith("#")
     )
     return comments + "".join(
-        f"{format_toml_key(key)} = {_toml_value(value)}\n"
+        f"{format_toml_key(key)} = {render_value(value)}\n"
         for key, value in document.items()
     )
 
@@ -175,7 +145,7 @@ def _list_field(root: Path, relative: Path, key: str) -> list[str]:
 def _adopt_field(text: str, sections: list[str], key: str, value: object) -> str:
     """Set one TOML field, keeping other fields, comments, and formatting."""
     header = f"[{'.'.join(sections)}]" if sections else ""
-    rendered = f"{format_toml_key(key)} = {_toml_value(value)}"
+    rendered = f"{format_toml_key(key)} = {render_value(value)}"
     lines = text.splitlines(keepends=True)
     start = 0
     if header:
@@ -214,23 +184,6 @@ def _nested_value(document: dict, name: str) -> object:
             raise ValueError(f"Missing source configuration field: {name}")
         current = current[part]
     return current
-
-
-def _toml_value(value: object) -> str:
-    if isinstance(value, (date, time)):
-        return value.isoformat()
-    if isinstance(value, list):
-        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
-    if isinstance(value, dict):
-        return (
-            "{ "
-            + ", ".join(
-                f"{format_toml_key(key)} = {_toml_value(item)}"
-                for key, item in value.items()
-            )
-            + " }"
-        )
-    return format_toml_value(value)
 
 
 def _new_file_text(document: dict, items: list[ResourceWrite], original: str) -> str:
@@ -278,7 +231,7 @@ def _new_file_text(document: dict, items: list[ResourceWrite], original: str) ->
     else:
         return original
     return "".join(
-        f"{format_toml_key(key)} = {_toml_value(value)}\n"
+        f"{format_toml_key(key)} = {render_value(value)}\n"
         for key, value in filtered.items()
     )
 

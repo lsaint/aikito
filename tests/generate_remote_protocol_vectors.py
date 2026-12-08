@@ -38,7 +38,7 @@ from aikito.workspace.remote_wire import (
     committed_snapshot,
     encode_commit_request as encode_domain_request,
 )
-from aikito.workspace.toml_render import TomlValue
+from aikito.workspace.canonical_toml import TomlValue
 
 DEFAULT_DIRECTORY = Path(__file__).parent / "fixtures/remote_protocol_vectors"
 # Crypto fixtures have independent native-library and cross-language consumers.
