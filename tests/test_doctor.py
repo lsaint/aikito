@@ -1277,8 +1277,7 @@ class CrossNoteWikilinkTest(unittest.TestCase):
         (self.notes_dir / "g-note.md").write_text("x")
         (beta / "b-note.md").write_text("x")
         (alpha / "a-note.md").write_text(
-            "[[g-note]] [[global/g-note]] [[beta/b-note]] "
-            "[[beta/ghost]] [[nope]]"
+            "[[g-note]] [[global/g-note]] [[beta/b-note]] [[beta/ghost]] [[nope]]"
         )
         section = check_memory_integrity(self.aikito_dir, self.home)
         msgs = [

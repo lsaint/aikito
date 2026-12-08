@@ -513,9 +513,7 @@ def _matches_pathspec(candidate: str, targets: Sequence[str]) -> bool:
     return False
 
 
-def _filter_existing_or_tracked(
-    git_root: Path, rel_paths: Sequence[str]
-) -> list[str]:
+def _filter_existing_or_tracked(git_root: Path, rel_paths: Sequence[str]) -> list[str]:
     missing = [p for p in rel_paths if not os.path.lexists(git_root / p)]
     if not missing:
         return list(rel_paths)

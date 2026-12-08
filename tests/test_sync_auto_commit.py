@@ -87,7 +87,10 @@ def test_auto_commit_skips_when_git_busy_or_missing(tmp_path: Path) -> None:
     non_git = tmp_path / "plain"
     non_git.mkdir()
     _write(non_git / "memory/notes/a.md", "x\n")
-    assert auto_commit_synced_paths(non_git, ["memory/notes/a.md"], revision=1).status == "skipped"
+    assert (
+        auto_commit_synced_paths(non_git, ["memory/notes/a.md"], revision=1).status
+        == "skipped"
+    )
 
     repo = tmp_path / "busy"
     repo.mkdir()
@@ -99,12 +102,18 @@ def test_auto_commit_skips_when_git_busy_or_missing(tmp_path: Path) -> None:
 
     lock = repo / ".git/index.lock"
     lock.write_text("", encoding="utf-8")
-    assert auto_commit_synced_paths(repo, ["memory/notes/a.md"], revision=2).status == "skipped"
+    assert (
+        auto_commit_synced_paths(repo, ["memory/notes/a.md"], revision=2).status
+        == "skipped"
+    )
     lock.unlink()
 
     rebase_dir = repo / ".git/rebase-merge"
     rebase_dir.mkdir()
-    assert auto_commit_synced_paths(repo, ["memory/notes/a.md"], revision=2).status == "skipped"
+    assert (
+        auto_commit_synced_paths(repo, ["memory/notes/a.md"], revision=2).status
+        == "skipped"
+    )
 
 
 def test_run_reconciliation_auto_commits_only_downloads(tmp_path: Path) -> None:
@@ -145,7 +154,9 @@ def test_run_reconciliation_auto_commits_only_downloads(tmp_path: Path) -> None:
     _git(local, "add", "memory/notes/user-staged.md")
 
     plan = run_reconciliation(local, remote, home, dry_run=False)
-    assert (local / "memory/notes/remote-note.md").read_text(encoding="utf-8") == "# Remote\n"
+    assert (local / "memory/notes/remote-note.md").read_text(
+        encoding="utf-8"
+    ) == "# Remote\n"
     assert plan.auto_commit_result is not None
     assert plan.auto_commit_result.status == "committed"
 

@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.65.0] - 2026-12-08
+
+### Added
+
+- Ignored `.obsidian/` in workspace `.gitignore` templates and automatically committed remote-applied workspace changes during sync.
+- Supported cross-scope wikilinks (`[[global/<note>]]` and `[[<project>/<note>]]`) in `aikito doctor` memory link validation.
+
 ## [1.64.3] - 2026-12-01
 
 ### Added

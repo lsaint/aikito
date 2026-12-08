@@ -23,7 +23,7 @@ from .workspace import (
     WorkspaceSyncPreview,
 )
 
-__version__ = "1.64.3"
+__version__ = "1.65.0"
 
 __all__ = [
     "AmbiguousProjectPathError",

@@ -39,7 +39,11 @@ from aikito.workspace.remote_binding import (
 from aikito.workspace.remote_factory import bind_remote
 from aikito.workspace.remote_format import FORMAT_RESOURCE_ID
 from aikito.workspace.remote_protocol import encode_commit_request
-from aikito.workspace.remote_store import CommitOutcomeUnknown, QuotaExceeded, SnapshotExpired
+from aikito.workspace.remote_store import (
+    CommitOutcomeUnknown,
+    QuotaExceeded,
+    SnapshotExpired,
+)
 from aikito.workspace.remote_wire import build_commit_request
 from aikito.workspace.replica_state import load_replica_state
 from aikito.workspace.resources import snapshot_workspace
