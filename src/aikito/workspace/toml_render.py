@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
-import re
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..toml_edit import format_toml_key, render_value, update_skills_in_toml
+from ..toml_edit import (
+    find_key_span,
+    find_table_span,
+    format_toml_key,
+    render_value,
+    update_skills_in_toml,
+)
 from ..project_config import add_candidate_path_to_content
 from .canonical_toml import TomlValue
 
@@ -144,37 +149,24 @@ def _list_field(root: Path, relative: Path, key: str) -> list[str]:
 
 def _adopt_field(text: str, sections: list[str], key: str, value: object) -> str:
     """Set one TOML field, keeping other fields, comments, and formatting."""
-    header = f"[{'.'.join(sections)}]" if sections else ""
     rendered = f"{format_toml_key(key)} = {render_value(value)}"
-    lines = text.splitlines(keepends=True)
-    start = 0
-    if header:
-        for index, line in enumerate(lines):
-            if line.strip() == header:
-                start = index + 1
-                break
-        else:
-            return text.rstrip("\n") + f"\n\n{header}\n{rendered}\n"
-    end = next(
-        (
-            index
-            for index in range(start, len(lines))
-            if lines[index].lstrip().startswith("[")
-        ),
-        len(lines),
-    )
-    assignment = re.compile(rf"^\s*{re.escape(key)}\s*=")
-    for index in range(start, end):
-        if assignment.match(lines[index]):
-            comment = ""
-            if "#" in lines[index]:
-                comment = " #" + lines[index].partition("#")[2].rstrip("\r\n")
-            lines[index] = rendered + comment + "\n"
-            return "".join(lines)
-    if end and not lines[end - 1].endswith("\n"):
-        lines[end - 1] += "\n"
-    lines.insert(end, rendered + "\n")
-    return "".join(lines)
+    table_path = tuple(sections)
+    span = find_table_span(text, table_path)
+    if span is None:
+        header = f"[{'.'.join(sections)}]"
+        return text.rstrip("\n") + f"\n\n{header}\n{rendered}\n"
+    if span.is_array:
+        raise ValueError(f"Cannot set field in array table: [{'.'.join(sections)}]")
+    field = find_key_span(text, table_path, key)
+    if field is not None:
+        # Replace through value_end, not the first physical line: multiline
+        # arrays/strings end on a later line, and text[value_end:] naturally
+        # keeps any trailing comment and newline style.
+        return text[: field.line_start] + rendered + text[field.value_end :]
+    prefix = text[: span.end]
+    if prefix and not prefix.endswith("\n"):
+        prefix += "\n"
+    return prefix + rendered + "\n" + text[span.end :]
 
 
 def _nested_value(document: dict, name: str) -> object:

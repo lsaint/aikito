@@ -6,6 +6,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from .toml_edit import find_table_span
+
 
 def _leaf_fields(value: dict[str, Any], prefix: tuple[str, ...] = ()) -> dict:
     fields = {}
@@ -93,12 +95,9 @@ def add_missing_agent_fields(
             additions = "".join(
                 f"{key} = {_toml_value(value)}\n" for key, value in values
             )
-            match = re.search(rf"(?m)^{re.escape(header)}\s*$", content)
-            if match:
-                next_header = re.search(r"(?m)^\[", content[match.end() :])
-                insertion = (
-                    match.end() + next_header.start() if next_header else len(content)
-                )
+            match = find_table_span(content, table)
+            if match is not None and not match.is_array:
+                insertion = match.end
                 prefix = "" if content[:insertion].endswith("\n") else "\n"
                 content = content[:insertion] + prefix + additions + content[insertion:]
             else:

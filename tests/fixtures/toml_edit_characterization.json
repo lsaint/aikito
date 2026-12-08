@@ -9,6 +9,12 @@
     "adopt-field/insert-missing-key": {
       "ok": "[t]\na = 1\n\nc = 3\n[u]\nb = 2\n"
     },
+    "adopt-field/replace-multiline-array": {
+      "ok": "[sec]\nlist = [\"z\"]  # keep\n"
+    },
+    "adopt-field/replace-multiline-string": {
+      "ok": "[sec]\ns = \"new\"\nother = 1\n"
+    },
     "adopt-field/replace-with-comment": {
       "ok": "[t]\nkey = 9 # keep me\nother = 2\n"
     },
@@ -30,20 +36,32 @@
     "candidate-path/no-paths-root": {
       "ok": "name = \"p\"\npaths = [\n    \"/b\",\n]\n"
     },
+    "candidate-path/unicode-line-sep-fail-closed": {
+      "error": "ValueError"
+    },
+    "mcp-remove/preserve-multiline-string": {
+      "ok": "[keep]\ns = \"\"\"a\n\n\n\nb\"\"\"\n"
+    },
     "mcp-remove/remove-absent": {
       "ok": "[a]\nx = 1\n"
     },
     "mcp-remove/remove-last": {
-      "ok": "[a]\nx = 1\n\n"
+      "ok": "[a]\nx = 1\n"
     },
     "mcp-remove/remove-middle": {
       "ok": "[a]\nx = 1\n\n[b]\ny = 2\n"
+    },
+    "mcp-remove/remove-with-subtable": {
+      "ok": "[other]\nx = 1\n"
     },
     "mcp-update/append-empty": {
       "ok": "[mcp_servers.srv]\nurl = \"https://x\"\n"
     },
     "mcp-update/append-no-newline": {
       "ok": "x = 1\n\n\n[mcp_servers.srv]\nurl = \"https://x\"\n"
+    },
+    "mcp-update/drop-stale-subtable": {
+      "ok": "[mcp_servers.srv]\nurl = \"new\"\n"
     },
     "mcp-update/fail-closed-list": {
       "error": "MCPConfigError",
@@ -54,6 +72,9 @@
     },
     "mcp-update/replace-preserve-next": {
       "ok": "[mcp_servers.srv]\nurl = \"new\"\n[other]\nx = 1\n"
+    },
+    "mcp-update/replace-with-subtable": {
+      "ok": "[mcp_servers.srv]\nurl = \"new\"\nenv = { \"TOKEN\" = \"t\" }\n[other]\nx = 1\n"
     },
     "skills/append-end": {
       "ok": "x = 1\n\nskills = [\n    \"a\"\n]\n"

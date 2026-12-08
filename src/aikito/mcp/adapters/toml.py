@@ -1,11 +1,11 @@
 """TOML MCP config adapter (Codex, Zed)."""
 
 import json
-import re
 import tomllib
 from typing import Any
 
 from ..model import MCPConfigError
+from ...toml_edit import remove_table, table_subtree_span
 
 
 def get_toml_server(text: str, server_name: str) -> dict[str, Any] | None:
@@ -42,34 +42,29 @@ def update_toml_server(text: str, server_name: str, desired: dict[str, Any]) -> 
         f"{key} = {render_managed_value(value)}" for key, value in desired.items()
     )
     section = f"{header}\n{body}\n"
-    header_pattern = re.compile(rf"(?m)^[ \t]*{re.escape(header)}[ \t]*(?:#.*)?$")
-    match = header_pattern.search(text)
-    if match is None:
+    span = table_subtree_span(text, ("mcp_servers", server_name))
+    if span is None or span.is_array:
         separator = "" if not text else ("\n" if text.endswith("\n") else "\n\n")
         if text and not text.endswith("\n\n"):
             separator += "\n"
-        return text + separator + section
-
-    next_header = re.search(
-        r"(?m)^[ \t]*\[[^\]]+\][ \t]*(?:#.*)?$", text[match.end() :]
-    )
-    end = len(text) if next_header is None else match.end() + next_header.start()
-    return text[: match.start()] + section + text[end:]
+        result = text + separator + section
+    else:
+        # Replace the whole subtree so stale [mcp_servers.x.*] subtables
+        # cannot collide with fields rendered into the managed block.
+        result = text[: span.header_start] + section + text[span.end :]
+    try:
+        tomllib.loads(result)
+    except Exception as exc:
+        raise MCPConfigError(
+            f"Failed to verify Codex TOML after updating server '{server_name}': {exc}"
+        ) from exc
+    return result
 
 
 def remove_toml_server(text: str, server_name: str) -> str:
-    header = f"[mcp_servers.{server_name}]"
-    header_pattern = re.compile(rf"(?m)^[ \t]*{re.escape(header)}[ \t]*(?:#.*)?$")
-    match = header_pattern.search(text)
-    if match is None:
+    cleaned = remove_table(text, ("mcp_servers", server_name))
+    if cleaned is None:
         return text
-
-    next_header = re.search(
-        r"(?m)^[ \t]*\[[^\]]+\][ \t]*(?:#.*)?$", text[match.end() :]
-    )
-    end = len(text) if next_header is None else match.end() + next_header.start()
-    new_text = text[: match.start()] + text[end:]
-    cleaned = re.sub(r"\n{3,}", "\n\n", new_text)
     try:
         tomllib.loads(cleaned)
     except Exception as exc:

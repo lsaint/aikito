@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from bisect import bisect_left
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .compat import _atomic_write_text, safe_relative_path
+from .toml_edit import table_headers
 
 DEFAULT_PROJECT_SYNC_MODE = "link"
 
@@ -137,18 +139,25 @@ def add_candidate_path_to_content(
     paths_section_header_idx: int | None = None
     paths_section_end_idx = len(lines)
 
-    for i, line in enumerate(lines):
-        section_match = re.match(r"^\s*\[([a-zA-Z0-9_.\-]+)\]\s*(?:#.*)?$", line)
-        if section_match:
-            sec_name = section_match.group(1)
-            if first_section_idx == len(lines):
-                first_section_idx = i
-            if sec_name == "paths":
-                paths_section_header_idx = i
-            elif paths_section_header_idx is not None and paths_section_end_idx == len(
-                lines
-            ):
-                paths_section_end_idx = i
+    headers = table_headers(content)
+    if headers:
+        # splitlines() also breaks on \x0c / \u2028 etc.; align header offsets
+        # with the same line model used for insertion below.
+        line_starts = []
+        acc = 0
+        for part in content.splitlines(keepends=True):
+            line_starts.append(acc)
+            acc += len(part)
+        first_section_idx = bisect_left(line_starts, headers[0].header_start)
+        for hdr in headers:
+            if hdr.path == ("paths",) and not hdr.is_array:
+                paths_section_header_idx = bisect_left(line_starts, hdr.header_start)
+                paths_section_end_idx = (
+                    len(lines)
+                    if hdr.end == len(content)
+                    else bisect_left(line_starts, hdr.end)
+                )
+                break
 
     new_path_repr = json.dumps(new_raw_path)
 

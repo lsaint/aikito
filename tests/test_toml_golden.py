@@ -6,8 +6,8 @@ must never change without an encoding version bump (see project memory
 local behavior so refactors stay byte-identical; intentional behavior changes
 update the fixture in a dedicated commit.
 
-Locator-defect reproductions are marked xfail(strict=True): they define the
-target contract for the span-scanner convergence and must turn green there.
+Locator-defect regressions guard the span-scanner contract: multiline array
+continuation, quoted keys, bracket lines inside strings, and [[array]] targets.
 """
 
 from __future__ import annotations
@@ -153,9 +153,11 @@ def test_edit_bytes_frozen():
             f"subagent-remove/{label}"
         ]
     for label, content, raw in gen.PATH_CASES:
-        assert {
-            "ok": gen.add_candidate_path_to_content(content, raw, gen.HOME)
-        } == edit[f"candidate-path/{label}"]
+        try:
+            result = {"ok": gen.add_candidate_path_to_content(content, raw, gen.HOME)}
+        except ValueError:
+            result = {"error": "ValueError"}
+        assert result == edit[f"candidate-path/{label}"]
 
 
 def test_golden_matches_regeneration():
@@ -192,9 +194,6 @@ def test_add_missing_agent_fields_insert_only(tmp_path):
 # --- Locator defects: target contract for the scanner convergence ---
 
 
-@pytest.mark.xfail(
-    strict=True, reason="continuation line of a multiline array misread as table header"
-)
 def test_adopt_field_multiline_array_continuation():
     text = '[t]\narr = [\n    ["a"],\n]\nkey = 1\n'
     assert (
@@ -202,17 +201,11 @@ def test_adopt_field_multiline_array_continuation():
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="quoted key not matched, duplicate bare insertion"
-)
 def test_adopt_field_quoted_key():
     text = '[t]\n"my key" = 1\n'
     assert _adopt_field(text, ["t"], "my key", 2) == '[t]\n"my key" = 2\n'
 
 
-@pytest.mark.xfail(
-    strict=True, reason="bracket line inside multiline string misread as table header"
-)
 def test_adopt_field_multiline_string_bracket_line():
     text = '[t]\ns = """\n[not a table]\n"""\nkey = 1\n'
     assert (
@@ -221,23 +214,36 @@ def test_adopt_field_multiline_string_bracket_line():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="[[array]] target must fail closed instead of appending a conflicting table",
-)
 def test_adopt_field_array_table_fails_closed():
     text = '[[items]]\nname = "a"\n'
     with pytest.raises(ValueError):
         _adopt_field(text, ["items"], "name", "b")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fake header inside multiline string truncates managed block replacement",
-)
 def test_mcp_update_string_aware_boundary():
     text = '[mcp_servers.srv]\nurl = "old"\ns = """\n[fake]\n"""\n\n[t]\nx = 1\n'
     result = gen.update_toml_server(text, "srv", {"url": "new"})
     document = tomllib.loads(result)
     assert document["mcp_servers"]["srv"] == {"url": "new"}
     assert document["t"] == {"x": 1}
+
+
+def test_mcp_update_roundtrip_rejects_invalid_result():
+    # Pre-existing duplicate key elsewhere: upsert must fail closed instead
+    # of emitting invalid TOML.
+    text = '[mcp_servers.srv]\nurl = "old"\n\n[bad]\nx = 1\nx = 2\n'
+    with pytest.raises(MCPConfigError):
+        gen.update_toml_server(text, "srv", {"url": "new"})
+
+
+def test_mcp_remove_preserves_other_multiline_string_values():
+    # ~/.codex/config.toml may carry multiline developer_instructions; removing
+    # a managed server must not collapse blank lines inside unrelated values.
+    text = (
+        '[agents.dev]\ndeveloper_instructions = """a\n\n\n\nb"""\n\n'
+        '[mcp_servers.srv]\nurl = "u"\n'
+    )
+    result = gen.remove_toml_server(text, "srv")
+    assert (
+        tomllib.loads(result)["agents"]["dev"]["developer_instructions"] == "a\n\n\n\nb"
+    )

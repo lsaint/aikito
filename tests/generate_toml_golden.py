@@ -146,6 +146,20 @@ ADOPT_CASES: list[tuple[str, str, list[str], str, object]] = [
     ("append-missing-section", "a = 1\n", ["t"], "k", "v"),
     ("root-field", "a = 1\n", [], "b", 2),
     ("dict-value", "[t]\n", ["t"], "d", {"x": 1}),
+    (
+        "replace-multiline-array",
+        '[sec]\nlist = [\n  "x",\n]  # keep\n',
+        ["sec"],
+        "list",
+        ["z"],
+    ),
+    (
+        "replace-multiline-string",
+        '[sec]\ns = """\nold\n"""\nother = 1\n',
+        ["sec"],
+        "s",
+        "new",
+    ),
 ]
 
 MCP_UPDATE_CASES: list[tuple[str, str, str, dict]] = [
@@ -163,6 +177,18 @@ MCP_UPDATE_CASES: list[tuple[str, str, str, dict]] = [
         "srv",
         {"url": "new"},
     ),
+    (
+        "replace-with-subtable",
+        '[mcp_servers.srv]\nurl = "old"\n\n[mcp_servers.srv.env]\nTOKEN = "t"\n\n[other]\nx = 1\n',
+        "srv",
+        {"url": "new", "env": {"TOKEN": "t"}},
+    ),
+    (
+        "drop-stale-subtable",
+        '[mcp_servers.srv]\nurl = "old"\n\n[mcp_servers.srv.env]\nTOKEN = "t"\n',
+        "srv",
+        {"url": "new"},
+    ),
 ]
 
 MCP_REMOVE_CASES: list[tuple[str, str, str]] = [
@@ -173,6 +199,16 @@ MCP_REMOVE_CASES: list[tuple[str, str, str]] = [
     ),
     ("remove-absent", "[a]\nx = 1\n", "srv"),
     ("remove-last", '[a]\nx = 1\n\n[mcp_servers.srv]\nurl = "u"\n', "srv"),
+    (
+        "remove-with-subtable",
+        '[mcp_servers.srv]\nurl = "u"\n\n[mcp_servers.srv.env]\nTOKEN = "t"\n\n[other]\nx = 1\n',
+        "srv",
+    ),
+    (
+        "preserve-multiline-string",
+        '[keep]\ns = """a\n\n\n\nb"""\n\n[mcp_servers.srv]\nurl = "u"\n',
+        "srv",
+    ),
 ]
 
 SUBAGENT_REMOVE_CASES: list[tuple[str, str, str]] = [
@@ -193,6 +229,11 @@ PATH_CASES: list[tuple[str, str, str]] = [
     ("no-paths-root", 'name = "p"\n', "/b"),
     ("inline-dict", 'paths = { path_1 = "/a" }\n', "/b"),
     ("legacy-path-scalar", 'path = "/a"\n', "/b"),
+    (
+        "unicode-line-sep-fail-closed",
+        'name = "a\u2028b"\n[paths]\npath_1 = "/a"\n[other]\nx = 1\n',
+        "/b",
+    ),
 ]
 
 
@@ -252,8 +293,13 @@ def generate() -> dict:
             "ok": _remove_subagent_from_toml(text, name)
         }
     for label, content, raw in PATH_CASES:
-        result = add_candidate_path_to_content(content, raw, HOME)
-        edit[f"candidate-path/{label}"] = {"ok": result}
+        # splitlines()/join cannot preserve \u2028 etc. inside strings; the
+        # round-trip check fails closed. Long-term: char-offset editing.
+        try:
+            result = add_candidate_path_to_content(content, raw, HOME)
+            edit[f"candidate-path/{label}"] = {"ok": result}
+        except ValueError:
+            edit[f"candidate-path/{label}"] = {"error": "ValueError"}
 
     return {"canonical": canonical, "render": render, "keys": keys, "edit": edit}
 

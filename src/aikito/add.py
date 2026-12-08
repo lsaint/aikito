@@ -26,7 +26,12 @@ from .skill_state import WorkspaceWriterLock
 from .agents import load_agent_definitions
 from .subagent_adapters import get_subagent_adapter
 from .templating import BUNDLED_SKILL_NAMES
-from .toml_edit import format_toml_key, format_toml_value, update_skills_in_toml
+from .toml_edit import (
+    format_toml_key,
+    format_toml_value,
+    remove_table,
+    update_skills_in_toml,
+)
 from .workspace.sync import sync_global_resources
 
 
@@ -733,31 +738,9 @@ Describe what this skill does and when agents should use it.
 
 
 def _remove_subagent_from_toml(text: str, name: str) -> str:
-    pattern = re.compile(
-        rf"(?m)^[ \t]*\[subagents\.(?:{re.escape(name)}|{re.escape(json.dumps(name))})\][ \t]*(?:#.*)?$"
-    )
-    match = pattern.search(text)
-    if match is None:
+    cleaned = remove_table(text, ("subagents", name))
+    if cleaned is None:
         return text
-
-    header_pattern = re.compile(r"(?m)^[ \t]*\[([^\]]+)\][ \t]*(?:#.*)?$")
-    end = len(text)
-    for next_match in header_pattern.finditer(text, match.end()):
-        hdr = next_match.group(1).strip()
-        prefix = f"subagents.{name}."
-        prefix_quoted = f'subagents."{name}".'
-        if (
-            hdr == f"subagents.{name}"
-            or hdr.startswith(prefix)
-            or hdr == f'subagents."{name}"'
-            or hdr.startswith(prefix_quoted)
-        ):
-            continue
-        end = next_match.start()
-        break
-
-    new_text = text[: match.start()] + text[end:]
-    cleaned = re.sub(r"\n{3,}", "\n\n", new_text)
     try:
         chk = tomllib.loads(cleaned)
         if "subagents" not in chk:
