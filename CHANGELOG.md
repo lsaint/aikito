@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.65.1] - 2026-12-09
+
+### Fixed
+
+- Supported `Bearer ${VAR}` and inline environment variable references in MCP HTTP headers across adapters (`toml`, `jsonc`, `agy_json`, `claude_json`, `copilot_json`, `pi_json`), redaction, and auth inspection.
+
 ## [1.65.0] - 2026-12-08
 
 ### Added
