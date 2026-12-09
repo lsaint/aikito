@@ -4,8 +4,10 @@ import pytest
 
 from aikito.agents import load_agent_definitions
 from aikito.mcp.adapters import get_mcp_adapter, read_all_entries
+from aikito.mcp.auth import describe_mcp_auth
 from aikito.mcp.model import BasicTokenAuth, MCPConfigError
 from aikito.mcp.loader import load_agent_specs
+from aikito.mcp.redact import redact_mcp_entry
 from layout_helpers import write_agents
 
 
@@ -245,4 +247,69 @@ def test_pi_import_sanitizes_literal_oauth_secrets(key, secret):
     )
     assert imported["overrides"]["pi"]["oauth"][key] == (
         "${AIKITO_PI_OAUTH_CLIENT_SECRET}"
+    )
+
+
+def test_bearer_env_reference_across_adapters(monkeypatch):
+    headers = {"Authorization": "Bearer ${ZEUS_TOKEN}", "X-Static": "plain"}
+    monkeypatch.setenv("ZEUS_TOKEN", "secret-val")
+
+    agy_desired, agy_secret, agy_missing = get_mcp_adapter("agy_json").build_desired(
+        "https://example.com/mcp", {}, None, headers, "zeus"
+    )
+    assert agy_desired["headers"] == {
+        "Authorization": "Bearer secret-val",
+        "X-Static": "plain",
+    }
+    assert agy_secret is True
+    assert agy_missing == ""
+
+    codex_desired, codex_secret, codex_missing = get_mcp_adapter("toml").build_desired(
+        "https://example.com/mcp", {}, None, headers, "zeus"
+    )
+    assert codex_desired["bearer_token_env_var"] == "ZEUS_TOKEN"
+    assert codex_desired["headers"] == {"X-Static": "plain"}
+    assert "env_http_headers" not in codex_desired
+    assert codex_secret is False
+    assert codex_missing == ""
+
+    for fmt in ("pi_json", "claude_json", "copilot_json"):
+        desired, _, missing = get_mcp_adapter(fmt).build_desired(
+            "https://example.com/mcp", {}, None, headers, "zeus"
+        )
+        assert desired["headers"] == headers
+        assert missing == ""
+
+    opencode_desired, _, opencode_missing = get_mcp_adapter("jsonc").build_desired(
+        "https://example.com/mcp", {}, None, headers, "zeus"
+    )
+    assert opencode_desired["headers"] == {
+        "Authorization": "Bearer {env:ZEUS_TOKEN}",
+        "X-Static": "plain",
+    }
+    assert opencode_missing == ""
+
+    monkeypatch.delenv("ZEUS_TOKEN", raising=False)
+    _, agy_secret_missing, agy_missing_var = get_mcp_adapter("agy_json").build_desired(
+        "https://example.com/mcp", {}, None, headers, "zeus"
+    )
+    assert agy_secret_missing is True
+    assert agy_missing_var == "ZEUS_TOKEN"
+
+
+def test_redact_and_describe_bearer_env_reference():
+    redacted = redact_mcp_entry(
+        {
+            "url": "https://example.com/mcp",
+            "headers": {
+                "Authorization": "Bearer ${ZEUS_TOKEN}",
+                "X-Other": "Bearer literal-secret",
+            },
+        }
+    )
+    assert redacted["headers"]["Authorization"] == "Bearer ${ZEUS_TOKEN}"
+    assert redacted["headers"]["X-Other"] == "<redacted>"
+    assert (
+        describe_mcp_auth({"headers": {"Authorization": "Bearer ${ZEUS_TOKEN}"}})
+        == "Bearer · env header"
     )

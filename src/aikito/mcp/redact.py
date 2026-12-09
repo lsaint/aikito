@@ -1,7 +1,9 @@
 """Credential and URL redaction helpers for MCP."""
 
 import ipaddress
+import os
 import re
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -132,6 +134,11 @@ _ENV_REFERENCE_PATTERNS = (
     re.compile(r"^!!js process\.env\.([A-Za-z_][A-Za-z0-9_]*)$"),
 )
 
+_INLINE_ENV_REFERENCE_PATTERN = re.compile(
+    r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\{env:([A-Za-z_][A-Za-z0-9_]*)\}"
+)
+_BEARER_PREFIX_PATTERN = re.compile(r"^Bearer\s+(.+)$", re.IGNORECASE)
+
 _CREDENTIAL_HEADER_FRAGMENTS = (
     "authorization",
     "token",
@@ -153,6 +160,58 @@ def _environment_reference(value: str) -> str | None:
 
 
 environment_reference = _environment_reference
+
+
+def bearer_env_reference(value: str) -> str | None:
+    """Return the env var name when value is ``Bearer <env_ref>``."""
+    match = _BEARER_PREFIX_PATTERN.fullmatch(value.strip())
+    if not match:
+        return None
+    return _environment_reference(match.group(1).strip())
+
+
+def format_env_references(value: str, template: str) -> str:
+    """Rewrite full or inline env var references using ``template`` (with ``{var}``)."""
+    full_ref = _environment_reference(value)
+    if full_ref:
+        return template.format(var=full_ref)
+    return _INLINE_ENV_REFERENCE_PATTERN.sub(
+        lambda m: template.format(var=m.group(1) or m.group(2)),
+        value,
+    )
+
+
+def expand_env_references(
+    value: str, env: Mapping[str, str] | None = None
+) -> tuple[str, bool, str]:
+    """Expand full or inline env var references from ``env``.
+
+    Returns ``(expanded_value, has_reference, first_missing_var)``.
+    """
+    env_map = os.environ if env is None else env
+    full_ref = _environment_reference(value)
+    if full_ref:
+        resolved = env_map.get(full_ref)
+        if resolved:
+            return resolved, True, ""
+        return "", True, full_ref
+
+    has_ref = False
+    missing_env = ""
+
+    def _replace(match: re.Match[str]) -> str:
+        nonlocal has_ref, missing_env
+        has_ref = True
+        var_name = match.group(1) or match.group(2)
+        resolved = env_map.get(var_name)
+        if not resolved:
+            if not missing_env:
+                missing_env = var_name
+            return ""
+        return resolved
+
+    expanded = _INLINE_ENV_REFERENCE_PATTERN.sub(_replace, value)
+    return expanded, has_ref, missing_env
 
 
 def _is_credential_header(name: str) -> bool:
@@ -231,10 +290,8 @@ def redact_mcp_entry(entry: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(value, str):
             return value
 
-        # Do not redact environment variable references like ${VAR} or {env:VAR}
-        if (value.startswith("${") and value.endswith("}")) or (
-            value.startswith("{env:") and value.endswith("}")
-        ):
+        # Do not redact pure environment variable references like ${VAR}, {env:VAR}, or Bearer ${VAR}
+        if _environment_reference(value) or bearer_env_reference(value):
             return value
 
         # env_http_headers stores environment variable names rather than secret values.

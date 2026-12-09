@@ -11,7 +11,12 @@ import sys
 from typing import Any
 
 from ..model import AgentSpec, BasicTokenAuth, LEGACY_PLACEHOLDER_TOKEN, MCPConfigError
-from ..redact import _environment_reference
+from ..redact import (
+    _environment_reference,
+    bearer_env_reference,
+    expand_env_references,
+    format_env_references,
+)
 from .cordis import (
     _format_dsh_cordis_entry,
     _parse_cordis_plugin_item,
@@ -129,6 +134,10 @@ def _build_toml(url, override, authentication, headers, server_name):
             env_ref = _environment_reference(value)
             if env_ref:
                 env_headers[key] = env_ref
+            elif key.lower() == "authorization" and (
+                bearer_env := bearer_env_reference(value)
+            ):
+                desired["bearer_token_env_var"] = bearer_env
             else:
                 static_headers[key] = value
         if static_headers:
@@ -164,11 +173,7 @@ def _build_jsonc(url, override, authentication, headers, server_name):
     elif headers:
         jsonc_headers: dict[str, str] = {}
         for k, v in headers.items():
-            env_ref = _environment_reference(v)
-            if env_ref:
-                jsonc_headers[k] = f"{{env:{env_ref}}}"
-            else:
-                jsonc_headers[k] = v
+            jsonc_headers[k] = format_env_references(v, "{{env:{var}}}")
         desired["headers"] = jsonc_headers
     return desired, False, ""
 
@@ -190,14 +195,13 @@ def _build_agy_json(url, override, authentication, headers, server_name):
         missing_env = ""
         has_secret = False
         for k, v in headers.items():
-            env_ref = _environment_reference(v)
-            if env_ref:
+            expanded, has_ref, missing = expand_env_references(v)
+            if has_ref:
                 has_secret = True
-                env_val = os.environ.get(env_ref)
-                if env_val:
-                    resolved_headers[k] = env_val
+                if missing:
+                    missing_env = missing
                 else:
-                    missing_env = env_ref
+                    resolved_headers[k] = expanded
             else:
                 resolved_headers[k] = v
         if missing_env:
@@ -216,11 +220,7 @@ def _build_claude_json(url, override, authentication, headers, server_name):
     elif headers:
         claude_headers: dict[str, str] = {}
         for k, v in headers.items():
-            env_ref = _environment_reference(v)
-            if env_ref:
-                claude_headers[k] = f"${{{env_ref}}}"
-            else:
-                claude_headers[k] = v
+            claude_headers[k] = format_env_references(v, "${{{var}}}")
         desired["headers"] = claude_headers
     return desired, False, ""
 
@@ -234,11 +234,7 @@ def _build_copilot_json(url, override, authentication, headers, server_name):
     if headers:
         copilot_headers: dict[str, str] = {}
         for k, v in headers.items():
-            env_ref = _environment_reference(v)
-            if env_ref:
-                copilot_headers[k] = f"${{{env_ref}}}"
-            else:
-                copilot_headers[k] = v
+            copilot_headers[k] = format_env_references(v, "${{{var}}}")
         desired["headers"] = copilot_headers
     elif authentication:
         desired["headers"] = {
@@ -276,11 +272,7 @@ def _build_pi_json(url, override, authentication, headers, server_name):
     elif headers:
         pi_headers: dict[str, str] = {}
         for k, v in headers.items():
-            env_ref = _environment_reference(v)
-            if env_ref:
-                pi_headers[k] = f"${{{env_ref}}}"
-            else:
-                pi_headers[k] = v
+            pi_headers[k] = format_env_references(v, "${{{var}}}")
         desired["headers"] = pi_headers
     return desired, False, ""
 

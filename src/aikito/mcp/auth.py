@@ -19,6 +19,7 @@ from .redact import (
     _is_authorization_url,
     _redact_sensitive_urls,
     _urls_in_text,
+    bearer_env_reference,
 )
 
 
@@ -47,8 +48,13 @@ def describe_mcp_auth(entry: dict[str, Any]) -> str:
             if str(name).lower() != "authorization" or not isinstance(raw_value, str):
                 continue
             env_name = _environment_reference(raw_value)
-            value = os.environ.get(env_name) if env_name else raw_value
-            return _authorization_label(value, "env" if env_name else "inline")
+            if env_name:
+                value = os.environ.get(env_name)
+                return _authorization_label(value, "env")
+            bearer_env = bearer_env_reference(raw_value)
+            if bearer_env:
+                return "Bearer · env header"
+            return _authorization_label(raw_value, "inline")
 
     bearer_env = entry.get("bearer_token_env_var")
     if isinstance(bearer_env, str) and bearer_env:
