@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.66.0] - 2026-12-11
+
+### Added
+
+- Added Level 1 static validation (`Validation` section) and apply-state checks to `aikito doctor`, verifying MCP and subagent compatibility against registered agent capabilities, global and project skill scope integrity, duplicate instruction content between global and project `AGENTS.md`, and broken or unenabled resource references (`@skills/...`, `@subagents/...`, `@mcps/...`, `@memory/...`, and `[[wikilink]]`) outside fenced code blocks.
+- Reported missing canonical skill sources in `aikito status` project summaries instead of leaving broken symlinks unclassified.
+
 ## [1.65.1] - 2026-12-09
 
 ### Fixed
