@@ -1262,8 +1262,34 @@ def render_status_report(
 
     if data.remote_status:
         project_apply = data.remote_status.get("project_apply") or {}
-        if project_apply.get("last_error"):
-            output_sections.append(f"Project apply: ! {project_apply['last_error']}")
+        last_apply_error = project_apply.get("last_error")
+        if last_apply_error:
+            checkouts = project_apply.get("checkouts") or []
+            failing_reasons = [
+                str(item.get("reason", ""))
+                for item in checkouts
+                if item.get("status") in ("failed", "blocked")
+            ]
+            is_drift_only = (
+                bool(failing_reasons)
+                and all("drifted" in reason.lower() for reason in failing_reasons)
+            ) or (not failing_reasons and "drifted" in str(last_apply_error).lower())
+            if not is_drift_only:
+                output_sections.append(f"Project apply: ! {last_apply_error}")
+
+    drifted_projects = [p.name for p in data.projects if p.has_copied_skill_drift]
+    if len(drifted_projects) == 1:
+        proj_name = drifted_projects[0]
+        output_sections.append(
+            f"Hint: 1 project has copied-skill drift ({proj_name}). "
+            f"Run 'aikito sync project {proj_name} --on-drift=ask' to resolve."
+        )
+    elif len(drifted_projects) > 1:
+        names = ", ".join(drifted_projects)
+        output_sections.append(
+            f"Hint: {len(drifted_projects)} projects have copied-skill drift ({names}). "
+            "Run 'aikito diff' or 'aikito sync project <name> --on-drift=ask' to resolve."
+        )
 
     return "\n".join(output_sections)
 

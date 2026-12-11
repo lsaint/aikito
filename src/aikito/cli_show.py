@@ -165,12 +165,24 @@ def cmd_show_project(args: argparse.Namespace) -> None:
                 "failed",
                 "blocked",
             ):
+                reason = str(item.get("reason", ""))
                 print(
-                    f"Last auto apply ({project_apply.get('last_checked', 'unknown')}): {item.get('checkout', '')}: {item.get('reason', '')}"
+                    f"Last auto apply ({project_apply.get('last_checked', 'unknown')}): {item.get('checkout', '')}: {reason}"
                 )
-                print(
-                    "Run manual project sync or grant filesystem access if permission was denied."
-                )
+                reason_lower = reason.lower()
+                if "drifted" in reason_lower:
+                    print(
+                        f"Run 'aikito sync project {matches[0].name} --on-drift=ask' "
+                        "(or --on-drift=project|workspace|detach) to resolve."
+                    )
+                elif "permission" in reason_lower or "denied" in reason_lower:
+                    print(
+                        "Run manual project sync or grant filesystem access if permission was denied."
+                    )
+                else:
+                    print(
+                        f"Run 'aikito sync project {matches[0].name}' to inspect and reconcile."
+                    )
         print_bundled_skill_notice(aikito_dir)
         print_project_approval_notice(matches)
         return

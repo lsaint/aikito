@@ -748,7 +748,17 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     p_sync_project.add_argument(
         "--force",
         action="store_true",
-        help="Replace drifted copied skills after reviewing aikito diff",
+        help="Alias for --on-drift=workspace (and claim/reactivate unmanaged/inactive copies)",
+    )
+    p_sync_project.add_argument(
+        "--on-drift",
+        choices=("fail", "ask", "workspace", "project", "detach"),
+        default=None,
+        help=(
+            "Policy when copied project skills drifted from workspace: "
+            "fail (default), ask (interactive), workspace (overwrite project), "
+            "project (pull project changes into workspace), detach (remove from project selection)"
+        ),
     )
     p_sync_project.set_defaults(func=cmd_project_sync)
 

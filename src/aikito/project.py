@@ -117,8 +117,9 @@ class ProjectSummary:
             return "Remove unmanaged files from .agents/ or reconcile conflicting resources"
         if self.has_copied_skill_drift:
             return (
-                f"Run 'aikito diff project {self.name}' to review changes, then 'aikito sync "
-                f"project {self.name} --force' after review"
+                f"Run 'aikito diff project {self.name}' to review changes, then "
+                f"'aikito sync project {self.name} --on-drift=ask' "
+                "(or --on-drift=project|workspace|detach)"
             )
         if self.is_sync_fixable or self.auto_apply_status == "UNAPPROVED":
             return (

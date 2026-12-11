@@ -1493,3 +1493,29 @@ def execute_selection_transaction(
             if not recovered:
                 message += f"; rollback incomplete: {recovery_error or 'pending journal retained'}"
             return False, message
+
+
+def replace_canonical_skill_from_project(source_dir: Path, canonical_dir: Path) -> None:
+    """Atomically replace canonical workspace skill directory from project copy."""
+    canonical_dir.parent.mkdir(parents=True, exist_ok=True)
+    temp_root = canonical_dir.parent / f".{canonical_dir.name}-pull-{uuid.uuid4().hex}"
+    temp_root.mkdir(mode=0o700, exist_ok=False)
+    staged_dir = temp_root / "staged"
+    backup_dir = temp_root / "original"
+    had_target = canonical_dir.exists()
+    applied = False
+    try:
+        ignored = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", ".DS_Store")
+        shutil.copytree(source_dir, staged_dir, ignore=ignored)
+        if had_target:
+            canonical_dir.replace(backup_dir)
+        staged_dir.replace(canonical_dir)
+        applied = True
+    except Exception:
+        if applied and canonical_dir.exists():
+            shutil.rmtree(canonical_dir, ignore_errors=True)
+        if had_target and backup_dir.exists() and not canonical_dir.exists():
+            backup_dir.replace(canonical_dir)
+        raise
+    finally:
+        shutil.rmtree(temp_root, ignore_errors=True)

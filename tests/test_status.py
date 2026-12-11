@@ -188,6 +188,60 @@ class AikitoStatusRenderTest(unittest.TestCase):
             rendered.endswith("Project apply: ! Something went wrong in project apply")
         )
 
+    def test_render_status_replaces_drift_only_project_apply_with_hint(self) -> None:
+        from aikito.project import ProjectResourceDetail, ProjectSummary
+
+        drifted_demo = ProjectSummary(
+            name="demo",
+            path="~/demo",
+            sync_mode="copy",
+            instructions_status="-",
+            skills_count=1,
+            memory_notes_count=0,
+            runtime_status="DRIFT",
+            config_path=Path("/tmp/ws/projects/demo/agent.toml"),
+            skill_names=("alpha",),
+            details=(
+                ProjectResourceDetail(
+                    resource="Skills",
+                    canonical_path=Path("/tmp/ws/skills"),
+                    runtime_path=Path("~/demo/.agents/skills"),
+                    status="DRIFT",
+                    detail="alpha: Copied project skill drifted from workspace skill",
+                ),
+            ),
+        )
+        report_data = StatusReportData(
+            agents=self.agent_rows,
+            memories=self.memory_rows,
+            projects=[drifted_demo],
+            remote_status={
+                "binding": True,
+                "project_apply": {
+                    "last_error": "Project skill 'alpha' drifted at /tmp/demo/.agents/skills/alpha",
+                    "checkouts": [
+                        {
+                            "project": "demo",
+                            "status": "blocked",
+                            "reason": "Project skill 'alpha' drifted at /tmp/demo/.agents/skills/alpha",
+                        }
+                    ],
+                },
+            },
+        )
+        rendered = render_status_report(
+            report_data,
+            is_tty=True,
+            no_color=True,
+            workspace="/tmp/aikito",
+        )
+        self.assertNotIn("Project apply: !", rendered)
+        self.assertIn(
+            "Hint: 1 project has copied-skill drift (demo). "
+            "Run 'aikito sync project demo --on-drift=ask' to resolve.",
+            rendered,
+        )
+
     def test_subagent_status_distinguishes_missing_drift_and_conflict(self) -> None:
         self.assertEqual(
             _summarize_subagent_status([InspectionStatus.MISSING]), "MISSING (0/1)"

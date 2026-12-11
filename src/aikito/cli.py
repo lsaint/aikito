@@ -450,6 +450,7 @@ def sync_project_by_name(
     project_path: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
+    on_drift: Optional[str] = None,
 ) -> bool:
     from .compat import require_symlink_support
 
@@ -464,14 +465,32 @@ def sync_project_by_name(
         project_path=project_path,
         dry_run=dry_run,
         force=force,
+        on_drift=on_drift,
     )
 
 
 def cmd_project_sync(args: argparse.Namespace) -> None:
     dry_run = getattr(args, "dry_run", False)
     force = getattr(args, "force", False)
+    on_drift = getattr(args, "on_drift", None)
     aikito_dir = get_aikito_dir()
     home = Path.home()
+
+    if force and on_drift is not None and on_drift != "workspace":
+        print(
+            f"[ERROR] Cannot combine --force with --on-drift={on_drift}. "
+            "Use either --on-drift=<policy> or --force (equivalent to --on-drift=workspace).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    if dry_run and on_drift == "ask":
+        print(
+            "[ERROR] Cannot combine --dry-run with --on-drift=ask. "
+            "Specify --on-drift=workspace, --on-drift=project, or --on-drift=detach to preview.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     raw_names = args.project_name
     if not raw_names or raw_names == ".":
@@ -509,14 +528,14 @@ def cmd_project_sync(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     for p in project_names:
-        if not sync_project_by_name(
-            aikito_dir,
-            home,
-            p,
-            project_path=args.project_path if len(project_names) == 1 else None,
-            dry_run=dry_run,
-            force=force,
-        ):
+        sync_kwargs: dict[str, Any] = {
+            "project_path": args.project_path if len(project_names) == 1 else None,
+            "dry_run": dry_run,
+            "force": force,
+        }
+        if on_drift is not None:
+            sync_kwargs["on_drift"] = on_drift
+        if not sync_project_by_name(aikito_dir, home, p, **sync_kwargs):
             sys.exit(1)
 
 

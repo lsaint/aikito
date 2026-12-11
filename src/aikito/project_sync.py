@@ -11,12 +11,18 @@ import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .agents import is_outdated_claude_code_config
-from .compat import check_case_collision, safe_relative_path
+from .compat import (
+    _atomic_write_text,
+    check_case_collision,
+    is_reparse_point,
+    safe_relative_path,
+)
 from .conflict import collect_resource_conflicts
 from .diagnostics import Finding
+from .diff import filter_drift_diffs, render_drift_diffs
 from .init import project_sync_validation_error
 from .instructions import (
     InstructionExecutionResult,
@@ -57,9 +63,17 @@ from .skill_runtime import (
     SkillExecutionResult,
     execute_skill_plan,
     inspect_skill_target,
+    replace_canonical_skill_from_project,
 )
 from .skill_state import WorkspaceWriterLock, load_project_skill_state
+from .project import collect_project_skill_diffs
 from .project_approval import approve_checkouts
+from .toml_edit import update_skills_in_toml
+
+ON_DRIFT_POLICIES: tuple[str, ...] = ("fail", "ask", "workspace", "project", "detach")
+COPIED_SKILL_DRIFT_RULES: frozenset[str] = frozenset(
+    {"INV-TR-09", "INV-TR-12", "INV-TR-19"}
+)
 
 
 @dataclass(frozen=True)
@@ -166,6 +180,7 @@ def build_project_sync_batch(
     *,
     explicit_path: Path | None = None,
     force: bool = False,
+    force_skills: set[str] | frozenset[str] | None = None,
     register_explicit_path: bool = True,
 ) -> ProjectSyncBatch:
     """Evaluate preflight checks and construct a deterministic ProjectSyncBatch.
@@ -326,7 +341,11 @@ def build_project_sync_batch(
             desired_mode = sync_mode if s_name in selected_skill_set else "absent"
             observed, desired = inspect_skill_target(target, desired_mode, home)
             op = plan_single_skill(
-                target, desired, observed, force=force, is_offline=False
+                target,
+                desired,
+                observed,
+                force=force or (force_skills is not None and s_name in force_skills),
+                is_offline=False,
             )
             all_operations.append(op)
 
@@ -545,6 +564,230 @@ def _apply_project_sync_batch(
     )
 
 
+def _resolve_on_drift_policy(
+    *, force: bool, on_drift: str | None, dry_run: bool
+) -> tuple[str | None, str | None]:
+    """Resolve effective drift policy and validate option combinations."""
+    if on_drift is not None and on_drift not in ON_DRIFT_POLICIES:
+        allowed = ", ".join(ON_DRIFT_POLICIES)
+        return None, f"Invalid --on-drift policy '{on_drift}'. Choose from: {allowed}."
+    if force and on_drift is not None and on_drift != "workspace":
+        return (
+            None,
+            f"Cannot combine --force with --on-drift={on_drift}. "
+            "Use either --on-drift=<policy> or --force (equivalent to --on-drift=workspace).",
+        )
+    effective = on_drift if on_drift is not None else ("workspace" if force else "fail")
+    if dry_run and effective == "ask":
+        return (
+            None,
+            "Cannot combine --dry-run with --on-drift=ask. "
+            "Specify --on-drift=workspace, --on-drift=project, or --on-drift=detach to preview.",
+        )
+    return effective, None
+
+
+def _collect_drifted_skill_ops(batch: ProjectSyncBatch) -> list[SkillOperation]:
+    """Return blocking copied-skill drift operations in deterministic order."""
+    return [
+        op
+        for op in batch.skill_plan.operations
+        if op.action == "CONFLICT" and op.rule_id in COPIED_SKILL_DRIFT_RULES
+    ]
+
+
+def _has_non_drift_blockers(batch: ProjectSyncBatch) -> bool:
+    """Return True if the batch has any blocker other than copied-skill drift."""
+    if batch.preflight_findings:
+        return True
+    if batch.instruction_plan is not None and not batch.instruction_plan.can_apply:
+        return True
+    if batch.memory_plan is not None and not batch.memory_plan.can_apply:
+        return True
+    for op in batch.skill_plan.operations:
+        if op.action == "CONFLICT" and op.rule_id not in COPIED_SKILL_DRIFT_RULES:
+            return True
+        if op.finding and op.action != "CONFLICT":
+            return True
+    return False
+
+
+def _validate_project_skill_for_pull(source_dir: Path) -> str | None:
+    """Verify a drifted project skill directory is safe to copy into workspace."""
+    if not source_dir.exists():
+        return f"Project skill directory does not exist: {source_dir}"
+    if is_reparse_point(source_dir):
+        return f"Project skill directory cannot be a symlink or reparse point: {source_dir}"
+    if not source_dir.is_dir():
+        return f"Project skill path is not a directory: {source_dir}"
+    for item in sorted(source_dir.rglob("*")):
+        if is_reparse_point(item):
+            return f"Symbolic links are not supported inside copied skills: {item}"
+    return None
+
+
+def _detach_skills_from_project_toml(
+    agent_toml_path: Path, skill_names: set[str]
+) -> dict[str, Any]:
+    """Remove detached skills from projects/<name>/agent.toml atomically."""
+    original_text = agent_toml_path.read_text(encoding="utf-8")
+    data = tomllib.loads(original_text)
+    existing_skills = [str(s) for s in data.get("skills", [])]
+    new_skills = [s for s in existing_skills if s not in skill_names]
+    new_content = update_skills_in_toml(original_text, new_skills)
+
+    # Verify semantic integrity of unrelated keys before writing
+    new_data = tomllib.loads(new_content)
+    for k, v in data.items():
+        if k != "skills" and new_data.get(k) != v:
+            raise ValueError(f"Semantic integrity check failed for key '{k}'")
+    if new_data.get("skills") != new_skills:
+        raise ValueError("Semantic integrity check failed for skills list")
+
+    _atomic_write_text(agent_toml_path, new_content, encoding="utf-8")
+    return new_data
+
+
+def _print_drift_resolution_hint(project_name: str) -> None:
+    """Print clear bidirectional resolution hints when copied skills drifted."""
+    print(
+        f"[HINT] Review changes with 'aikito diff project {project_name}', then resolve with:\n"
+        f"  - interactive:    aikito sync project {project_name} --on-drift=ask\n"
+        f"  - keep project:   aikito sync project {project_name} --on-drift=project\n"
+        f"  - keep workspace: aikito sync project {project_name} --on-drift=workspace\n"
+        f"  - detach skill:   aikito sync project {project_name} --on-drift=detach",
+        file=sys.stderr,
+    )
+
+
+def _print_batch_blockers(batch: ProjectSyncBatch, project_name: str) -> None:
+    """Render blocking findings and drift resolution hints for a failed batch."""
+    for err in batch.preflight_findings:
+        print(f"[ERROR] {err}", file=sys.stderr)
+    has_copied_drift = False
+    for op in batch.skill_plan.operations:
+        if op.action == "CONFLICT":
+            print(f"[CONFLICT] {op.reason}", file=sys.stderr)
+            if op.rule_id in COPIED_SKILL_DRIFT_RULES:
+                has_copied_drift = True
+        elif op.finding and op.finding not in batch.preflight_findings:
+            print(f"[ERROR] {op.finding}", file=sys.stderr)
+    if batch.instruction_plan is not None:
+        for op in batch.instruction_plan.operations:
+            if op.action == "CONFLICT":
+                prefix = (
+                    f"[CONFLICT] {op.resource_name} instructions:"
+                    if op.resource_name
+                    else "[CONFLICT]"
+                )
+                print(f"{prefix} {op.reason}", file=sys.stderr)
+            elif op.finding and op.finding not in batch.preflight_findings:
+                print(f"[ERROR] {op.finding}", file=sys.stderr)
+    if batch.memory_plan is not None:
+        for op in batch.memory_plan.operations:
+            if op.action == "CONFLICT":
+                prefix = (
+                    f"[CONFLICT] {op.resource_name} memory:"
+                    if op.resource_name
+                    else "[CONFLICT]"
+                )
+                print(f"{prefix} {op.reason}", file=sys.stderr)
+            elif op.finding and op.finding not in batch.preflight_findings:
+                print(f"[ERROR] {op.finding}", file=sys.stderr)
+    if has_copied_drift:
+        _print_drift_resolution_hint(project_name)
+    print("[ERROR] Project synchronization aborted.", file=sys.stderr)
+
+
+def _group_drift_ops_by_skill(
+    drift_ops: list[SkillOperation],
+) -> dict[str, list[SkillOperation]]:
+    grouped: dict[str, list[SkillOperation]] = {}
+    for op in drift_ops:
+        grouped.setdefault(op.target.skill_name, []).append(op)
+    return grouped
+
+
+def _resolve_pull_source(
+    project_name: str, skill_name: str, ops: list[SkillOperation]
+) -> tuple[Path | None, str | None]:
+    """Verify multi-checkout consistency and return the source path to pull."""
+    fingerprints = {op.expected_fingerprint for op in ops}
+    if len(ops) > 1 and len(fingerprints) > 1:
+        paths = ", ".join(str(op.target.physical_checkout) for op in ops)
+        return (
+            None,
+            f"Skill '{skill_name}' drifted differently across multiple active checkouts ({paths}). "
+            f"Specify one checkout explicitly: aikito sync project {project_name} <project_path> --on-drift=project",
+        )
+    source_dir = ops[0].target.target_path
+    err = _validate_project_skill_for_pull(source_dir)
+    if err:
+        return None, err
+    return source_dir, None
+
+
+def _prompt_drift_resolutions(
+    aikito_dir: Path,
+    home: Path,
+    project_name: str,
+    grouped_ops: dict[str, list[SkillOperation]],
+    *,
+    input_fn: Callable[[str], str] | None = None,
+) -> tuple[dict[str, str] | None, bool]:
+    """Interactively ask user how to resolve each drifted skill.
+
+    Returns (decisions_by_skill, aborted).
+    """
+    prompt_reader = input_fn if input_fn is not None else input
+    all_diffs = collect_project_skill_diffs(
+        aikito_dir, home, project_filter=project_name
+    )
+    decisions: dict[str, str] = {}
+    choice_map = {
+        "w": "workspace",
+        "workspace": "workspace",
+        "p": "project",
+        "project": "project",
+        "d": "detach",
+        "detach": "detach",
+        "s": "skip",
+        "skip": "skip",
+        "q": "quit",
+        "quit": "quit",
+    }
+
+    for skill_name, ops in grouped_ops.items():
+        skill_diffs = filter_drift_diffs(
+            all_diffs, kind="project_skill", project=project_name, name=skill_name
+        )
+        print(f"\n[DRIFT] Project '{project_name}' skill '{skill_name}':")
+        if skill_diffs:
+            print(render_drift_diffs(skill_diffs))
+        else:
+            print(f"  {ops[0].reason} ({ops[0].target.target_path})")
+
+        while True:
+            try:
+                raw = prompt_reader(
+                    f"Resolve '{skill_name}': "
+                    "[w] workspace->project / [p] project->workspace / [d] detach / [s] skip / [q] quit: "
+                )
+            except (EOFError, KeyboardInterrupt):
+                print("\n[INFO] Aborted without making changes.", file=sys.stderr)
+                return None, True
+            action = choice_map.get(raw.strip().lower())
+            if action == "quit":
+                print("[INFO] Aborted without making changes.")
+                return None, True
+            if action is not None:
+                decisions[skill_name] = action
+                break
+            print("Please enter w, p, d, s, or q.")
+
+    return decisions, False
+
+
 def sync_project(
     aikito_dir: Path,
     home: Path,
@@ -553,6 +796,8 @@ def sync_project(
     project_path: Path | str | None = None,
     dry_run: bool = False,
     force: bool = False,
+    on_drift: str | None = None,
+    input_fn: Callable[[str], str] | None = None,
 ) -> bool:
     """Keep manual planning, execution and approval under one writer lock."""
     if dry_run:
@@ -563,10 +808,18 @@ def sync_project(
             project_path=project_path,
             dry_run=True,
             force=force,
+            on_drift=on_drift,
+            input_fn=input_fn,
         )
     with WorkspaceWriterLock(home):
         return _sync_project(
-            aikito_dir, home, project_name, project_path=project_path, force=force
+            aikito_dir,
+            home,
+            project_name,
+            project_path=project_path,
+            force=force,
+            on_drift=on_drift,
+            input_fn=input_fn,
         )
 
 
@@ -578,8 +831,17 @@ def _sync_project(
     project_path: Path | str | None = None,
     dry_run: bool = False,
     force: bool = False,
+    on_drift: str | None = None,
+    input_fn: Callable[[str], str] | None = None,
 ) -> bool:
     """Coordinate preflight, display, and execution for 'aikito sync project' command."""
+    policy, policy_err = _resolve_on_drift_policy(
+        force=force, on_drift=on_drift, dry_run=dry_run
+    )
+    if policy_err or policy is None:
+        print(f"[ERROR] {policy_err}", file=sys.stderr)
+        return False
+
     proj_dir = aikito_dir / "projects" / project_name
     agent_toml_path = proj_dir / "agent.toml"
     if not agent_toml_path.is_file():
@@ -644,46 +906,143 @@ def _sync_project(
             )
             return False
 
+    use_force_all = policy == "workspace"
     batch = build_project_sync_batch(
         aikito_dir,
         home,
         project_name,
         data,
         explicit_path=target_path,
-        force=force,
+        force=use_force_all,
     )
 
+    if not batch.can_apply and policy in ("project", "detach", "ask"):
+        drift_ops = _collect_drifted_skill_ops(batch)
+        if drift_ops and not _has_non_drift_blockers(batch):
+            grouped_ops = _group_drift_ops_by_skill(drift_ops)
+            pull_targets: dict[str, Path] = {}
+            detach_skills: set[str] = set()
+            overwrite_skills: set[str] = set()
+
+            if policy == "project":
+                for skill_name, ops in grouped_ops.items():
+                    source_dir, err = _resolve_pull_source(
+                        project_name, skill_name, ops
+                    )
+                    if err or source_dir is None:
+                        print(f"[ERROR] {err}", file=sys.stderr)
+                        return False
+                    pull_targets[skill_name] = source_dir
+            elif policy == "detach":
+                detach_skills = set(grouped_ops.keys())
+            elif policy == "ask":
+                if input_fn is None and not sys.stdin.isatty():
+                    print(
+                        "[ERROR] --on-drift=ask requires an interactive terminal. "
+                        "Use --on-drift=workspace, --on-drift=project, or --on-drift=detach instead.",
+                        file=sys.stderr,
+                    )
+                    return False
+                decisions, aborted = _prompt_drift_resolutions(
+                    aikito_dir,
+                    home,
+                    project_name,
+                    grouped_ops,
+                    input_fn=input_fn,
+                )
+                if aborted or decisions is None:
+                    return False
+                for skill_name, decision in decisions.items():
+                    if decision == "project":
+                        source_dir, err = _resolve_pull_source(
+                            project_name, skill_name, grouped_ops[skill_name]
+                        )
+                        if err or source_dir is None:
+                            print(f"[ERROR] {err}", file=sys.stderr)
+                            return False
+                        pull_targets[skill_name] = source_dir
+                    elif decision == "workspace":
+                        overwrite_skills.add(skill_name)
+                    elif decision == "detach":
+                        detach_skills.add(skill_name)
+                    elif decision == "skip":
+                        print(
+                            f"[INFO] Skipped drifted skill '{skill_name}'; leaving it unresolved."
+                        )
+
+            if dry_run:
+                sync_mode = str(data.get("sync_mode", "link")).lower()
+                print(
+                    f"[INFO] Previewing sync for project '{project_name}' (mode: {sync_mode})"
+                )
+                for skill_name, source_dir in pull_targets.items():
+                    canonical_dir = aikito_dir / "skills" / skill_name
+                    print(f"[DRY RUN PULL] {source_dir} -> {canonical_dir}")
+                for skill_name in sorted(detach_skills):
+                    for op in grouped_ops[skill_name]:
+                        print(
+                            f"[DRY RUN DETACH] Would remove '{skill_name}' from {agent_toml_path} "
+                            f"and preserve {op.target.target_path}"
+                        )
+                for op in batch.skill_plan.operations:
+                    if (
+                        op.target.skill_name in pull_targets
+                        or op.target.skill_name in detach_skills
+                    ):
+                        continue
+                    if op.action in ("CREATE", "UPDATE", "UNLINK"):
+                        _render_batch_ops(batch, op.target.physical_checkout, True)
+                        break
+                suffix = f" at {target_path}" if target_path is not None else ""
+                print(
+                    f"[SUCCESS] Project '{project_name}' sync preview completed{suffix}."
+                )
+                return True
+
+            for skill_name, source_dir in pull_targets.items():
+                canonical_dir = aikito_dir / "skills" / skill_name
+                try:
+                    replace_canonical_skill_from_project(source_dir, canonical_dir)
+                except Exception as exc:
+                    print(
+                        f"[ERROR] Failed to pull skill '{skill_name}' into workspace: {exc}",
+                        file=sys.stderr,
+                    )
+                    return False
+                print(f"[PULL] {source_dir} -> {canonical_dir}")
+
+            if detach_skills:
+                try:
+                    data = _detach_skills_from_project_toml(
+                        agent_toml_path, detach_skills
+                    )
+                except Exception as exc:
+                    print(
+                        f"[ERROR] Failed to detach skills from {agent_toml_path}: {exc}",
+                        file=sys.stderr,
+                    )
+                    return False
+                for skill_name in sorted(detach_skills):
+                    targets = ", ".join(
+                        str(op.target.target_path) for op in grouped_ops[skill_name]
+                    )
+                    print(
+                        f"[DETACH] Removed '{skill_name}' from project '{project_name}' "
+                        f"(preserved {targets})"
+                    )
+
+            batch = build_project_sync_batch(
+                aikito_dir,
+                home,
+                project_name,
+                data,
+                explicit_path=target_path,
+                force=False,
+                force_skills=overwrite_skills,
+            )
+
     if not batch.can_apply:
-        for err in batch.preflight_findings:
-            print(f"[ERROR] {err}", file=sys.stderr)
-        for op in batch.skill_plan.operations:
-            if op.action == "CONFLICT":
-                print(f"[CONFLICT] {op.reason}", file=sys.stderr)
-            elif op.finding and op.finding not in batch.preflight_findings:
-                print(f"[ERROR] {op.finding}", file=sys.stderr)
-        if batch.instruction_plan is not None:
-            for op in batch.instruction_plan.operations:
-                if op.action == "CONFLICT":
-                    prefix = (
-                        f"[CONFLICT] {op.resource_name} instructions:"
-                        if op.resource_name
-                        else "[CONFLICT]"
-                    )
-                    print(f"{prefix} {op.reason}", file=sys.stderr)
-                elif op.finding and op.finding not in batch.preflight_findings:
-                    print(f"[ERROR] {op.finding}", file=sys.stderr)
-        if batch.memory_plan is not None:
-            for op in batch.memory_plan.operations:
-                if op.action == "CONFLICT":
-                    prefix = (
-                        f"[CONFLICT] {op.resource_name} memory:"
-                        if op.resource_name
-                        else "[CONFLICT]"
-                    )
-                    print(f"{prefix} {op.reason}", file=sys.stderr)
-                elif op.finding and op.finding not in batch.preflight_findings:
-                    print(f"[ERROR] {op.finding}", file=sys.stderr)
-        print("[ERROR] Project synchronization aborted.", file=sys.stderr)
+        _print_batch_blockers(batch, project_name)
         return False
 
     operation = "Previewing sync for" if dry_run else "Syncing"
