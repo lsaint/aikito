@@ -323,6 +323,14 @@ deferred while transaction journals are present. Unavailable non-temporary
 paths, malformed records, and symlinks are reported and preserved. Ordinary
 `doctor`, including JSON output, never removes or rewrites these records.
 
+The `Validation` section performs deterministic static checks across the
+workspace without invoking an LLM: MCP and subagent compatibility against
+registered agent capabilities, global and project skill scope integrity
+(duplicates, case collisions, missing skills), duplicate instruction content
+between global and project `AGENTS.md`, and broken or unenabled resource
+references (`@skills/...`, `@subagents/...`, `@mcps/...`, `@memory/...`, and
+`[[wikilink]]`) outside fenced code blocks.
+
 When one detected resource is intentionally out of scope, repeat
 `--skip instructions`, `--skip mcp/<name>`, or `--skip subagent/<name>` as
 needed. Skips apply only to that invocation and are printed in the plan. Unknown

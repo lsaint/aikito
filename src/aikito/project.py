@@ -475,11 +475,24 @@ def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSumma
                                 )
                                 skill_issues.append(f"{skill_name}: {reason}")
                         else:
-                            status = _link_status(runtime, canonical)
+                            if not canonical.is_dir():
+                                status = "CONFLICT"
+                                if runtime.is_symlink():
+                                    issue = (
+                                        f"{skill_name}: broken symlink {runtime} "
+                                        f"(canonical skill source missing: {canonical})"
+                                    )
+                                else:
+                                    issue = (
+                                        f"{skill_name}: canonical skill source missing "
+                                        f"({canonical})"
+                                    )
+                            else:
+                                status = _link_status(runtime, canonical)
+                                issue = _link_issue(runtime, canonical, status)
                             skill_statuses.append(status)
-                            issue = _link_issue(runtime, canonical, status)
                             if issue:
-                                skill_issues.append(f"{skill_name}: {issue}")
+                                skill_issues.append(issue)
                     skills_status = _aggregate_runtime_status(skill_statuses)
                 statuses.append(skills_status)
                 details.append(

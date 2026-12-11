@@ -350,6 +350,37 @@ class CheckProjectsTest(unittest.TestCase):
         self.assertIn("Project 'demo': DRIFT", failures[0].message)
         self.assertEqual(failures[0].fix_hint, "aikito diff project demo")
 
+    def test_broken_project_skill_symlink_and_missing_canonical_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            workspace = root / "workspace"
+            project_path = root / "demo"
+            project_dir = workspace / "projects" / "demo"
+            (root / ".agents" / "skills").mkdir(parents=True)
+            runtime_skills = project_path / ".agents" / "skills"
+            runtime_skills.mkdir(parents=True)
+            project_dir.mkdir(parents=True)
+            write_agents(workspace, "[agents]\n")
+            (project_dir / "agent.toml").write_text(
+                f'path = "{project_path.as_posix()}"\nskills = ["missing-skill"]\n',
+                encoding="utf-8",
+            )
+            (runtime_skills / "missing-skill").symlink_to(
+                workspace / "skills" / "missing-skill"
+            )
+
+            projects_sec = check_projects(workspace, root)
+            symlinks_sec = check_symlinks(workspace, root)
+
+        proj_fails = [f for f in projects_sec.findings if f.status == "FAIL"]
+        self.assertEqual(len(proj_fails), 1)
+        self.assertIn("Project 'demo': CONFLICT", proj_fails[0].message)
+        self.assertIn("canonical skill source missing", proj_fails[0].reason)
+        self.assertEqual(proj_fails[0].fix_hint, "aikito show project demo")
+
+        sym_fails = [f for f in symlinks_sec.findings if f.status == "FAIL"]
+        self.assertEqual(sym_fails, [])
+
 
 # ---------------------------------------------------------------------------
 # Doctor check_config_syntax tests
@@ -1171,7 +1202,7 @@ class RunDoctorIntegrationTest(unittest.TestCase):
         # Run against the actual aikito workspace (read-only)
         report = run_doctor(ROOT, Path(tempfile.gettempdir()))
         self.assertIsInstance(report, DoctorReport)
-        self.assertTrue(len(report.sections) == 11)
+        self.assertTrue(len(report.sections) == 12)
         # All section names present
         names = {s.name for s in report.sections}
         for expected in (
@@ -1185,6 +1216,8 @@ class RunDoctorIntegrationTest(unittest.TestCase):
             "Environment",
             "Adoption",
             "ConflictMarkers",
+            "Projects",
+            "Validation",
         ):
             self.assertIn(expected, names)
 
@@ -1209,6 +1242,7 @@ class RunDoctorIntegrationTest(unittest.TestCase):
                 "Adoption",
                 "ConflictMarkers",
                 "Projects",
+                "Validation",
                 "Configuration",
                 None,
             ],

@@ -84,6 +84,13 @@ from .registry import (
     missing_agent_fields,
 )
 from .render import DoctorReport, DoctorSection
+from .static_validation import (
+    collect_memory_note_stems,
+    collect_static_validation_findings,
+    extract_wikilink_targets,
+    find_duplicate_paragraphs,
+    resolve_wikilink_target,
+)
 from .status import collect_subagents_matrix
 from .subagent import (
     SubagentConfigError,
@@ -384,17 +391,13 @@ def check_symlinks(
                 continue
             for entry in binding.active_entries:
                 actual_proj = entry.resolved_path
+                tag_str = f" [{entry.label}]" if len(binding.active_entries) > 1 else ""
                 for subdir in ("memory", "skills"):
                     link_path = actual_proj / ".agents" / subdir
                     if link_path.is_symlink():
                         try:
                             link_path.resolve(strict=True)
                         except OSError:
-                            tag_str = (
-                                f" [{entry.label}]"
-                                if len(binding.active_entries) > 1
-                                else ""
-                            )
                             findings.append(
                                 _fail(
                                     f"Project {proj_folder.name}/.agents/{subdir}{tag_str}: dangling symlink",
@@ -685,13 +688,7 @@ def check_memory_integrity(
     # Cross-note wikilinks can rot silently when a target is renamed or removed.
     # Resolution: [[global/x]] and [[project/x]] are explicit; bare [[x]] checks
     # the note's own scope first, then Global.
-    stems_by_scope: dict[str, set[str]] = {}
-    for scope_dir, scope_label, proj_folder in scope_dirs:
-        key = "global" if proj_folder is None else proj_folder.name
-        notes_dir = scope_dir / "notes"
-        stems_by_scope[key] = (
-            {p.stem for p in notes_dir.glob("*.md")} if notes_dir.is_dir() else set()
-        )
+    stems_by_scope = collect_memory_note_stems(aikito_dir)
 
     for scope_dir, scope_label, proj_folder in scope_dirs:
         notes_dir = scope_dir / "notes"
@@ -700,21 +697,11 @@ def check_memory_integrity(
         own_key = "global" if proj_folder is None else proj_folder.name
         for note_file in sorted(notes_dir.glob("*.md")):
             body = note_file.read_text(encoding="utf-8", errors="ignore")
-            referenced = {
-                m.group(1).strip()
-                for m in re.finditer(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", body)
-            }
+            referenced = extract_wikilink_targets(body)
             for target in sorted(referenced):
-                prefix, sep, name = target.partition("/")
-                if sep and prefix in stems_by_scope:
-                    found = name in stems_by_scope[prefix]
-                    hint_scope = prefix
-                else:
-                    name = target
-                    found = name in stems_by_scope[own_key] or (
-                        name in stems_by_scope["global"]
-                    )
-                    hint_scope = own_key
+                found, hint_scope, name = resolve_wikilink_target(
+                    target, own_key, stems_by_scope
+                )
                 if not found:
                     findings.append(
                         _fail(
@@ -1062,40 +1049,7 @@ def _check_duplicate_team_instructions(
         canon_text = canonical_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return 0, None
-
-    def _extract_valid_paragraphs(text: str) -> list[str]:
-        raw_paras = re.split(r"\n\s*\n", text)
-        valid = []
-        for p in raw_paras:
-            norm = re.sub(r"\s+", " ", p).strip().lower()
-            if len(norm) < 80:
-                continue
-            first_line = p.strip().splitlines()[0].strip()
-            if first_line.startswith("#"):
-                continue
-            if first_line.startswith("---") or first_line.startswith("==="):
-                continue
-            if first_line.startswith("```"):
-                continue
-            if re.match(r"^[-*+]\s", first_line) or re.match(r"^\d+\.\s", first_line):
-                if len(p.strip().splitlines()) == 1:
-                    continue
-            valid.append(norm)
-        return valid
-
-    team_valid = _extract_valid_paragraphs(team_text)
-    canon_valid = _extract_valid_paragraphs(canon_text)
-    if not team_valid or not canon_valid:
-        return 0, None
-
-    canon_set = set(canon_valid)
-    matched = [p for p in team_valid if p in canon_set]
-    count = len(matched)
-    ratio = count / len(team_valid)
-    if count >= 3 or (len(team_valid) >= 2 and ratio >= 0.5):
-        sample = matched[0][:60]
-        return count, sample
-    return 0, None
+    return find_duplicate_paragraphs(team_text, canon_text)
 
 
 def _check_project_overlay_and_excludes(
@@ -1993,6 +1947,32 @@ def _find_agent_references(aikito_dir: Path, agent_name: str) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def check_validation(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
+    """Run Level 1 static validation: compatibility, scope integrity, and duplication."""
+    agents = None
+    if inspection is not None:
+        try:
+            agents = inspection.agents
+        except AgentRegistryError:
+            agents = None
+
+    findings = collect_static_validation_findings(
+        aikito_dir,
+        home,
+        agents=agents,
+    )
+    if not findings:
+        findings.append(
+            _ok("Agent capabilities, scope integrity, and instruction deduplication OK")
+        )
+    return DoctorSection(name="Validation", findings=findings)
+
+
 def run_doctor(
     aikito_dir: Path,
     home: Path,
@@ -2020,6 +2000,10 @@ def run_doctor(
         ("Adoption", lambda: check_adoption(aikito_dir, home)),
         ("ConflictMarkers", lambda: check_conflict_markers(aikito_dir, home)),
         ("Projects", lambda: check_projects(aikito_dir, home)),
+        (
+            "Validation",
+            lambda: check_validation(aikito_dir, home, inspection=inspection),
+        ),
         # Keep check_config_syntax last: it's the slowest section (parses every
         # workspace config file), so cheaper checks report first.
         ("Configuration", lambda: check_config_syntax(aikito_dir, home)),

@@ -96,6 +96,25 @@ whitespace), synchronization detects instructions as disabled:
 - Pre-existing regular files or foreign symlinks are strictly preserved as project-owned.
 - Re-populating canonical instructions with content resumes active synchronization and re-establishes the links.
 
+### Resource references
+
+Canonical `global/AGENTS.md` and `projects/<name>/AGENTS.md` files may cite
+workspace resources explicitly so `aikito doctor` can verify them offline:
+
+- `@skills/<name>` or `@skills/<name>/SKILL.md` — checks that the skill exists
+  in the workspace (or bundled skills) and warns if it is not enabled in the
+  current scope
+- `@subagents/<name>` or `@subagents/<name>.md` — checks that
+  `subagents/<name>.md` exists
+- `@mcps/<name>` or `@mcps/<name>.toml` — checks that `mcps/<name>.toml` exists
+- `@memory/<note>` or `[[note]]` — checks that the memory note exists in the
+  current project scope or global `memory/notes/` (`[[project/note]]` targets a
+  specific project)
+
+References inside fenced code blocks (` ``` ` / ` ~~~ `) are treated as
+examples and skipped; inline backticks (such as `` `@skills/durable-memory` ``)
+are still validated.
+
 ## Verify the connection and agent reading
 
 Verify that the canonical rule is recorded and linked:
