@@ -54,6 +54,7 @@ nav:
       - Review Inbox Notes: inbox.md
       - Capture Browser Conversations: chat-distiller.md
   - Maintenance & Advanced:
+      - Workspace Diagnostics (doctor): doctor.md
       - Check and Repair Synchronization: troubleshooting.md
       - Advanced Project Setup: project-configuration.md
       - Connect Another Machine: workspace-portability.md

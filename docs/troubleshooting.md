@@ -8,6 +8,8 @@ aikito show project example
 aikito doctor
 ```
 
+For the full list of diagnostic checks, static validation rules, `--json` output, and `--fix` boundaries, see [Workspace Diagnostics (`doctor`)](doctor.md).
+
 Or ask your agent:
 
 > Diagnose my Aikito synchronization status without changing files. Identify

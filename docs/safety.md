@@ -47,7 +47,9 @@ different code directory.
 In multi-host SoT setups, undetected Agents on a specific machine are offline and
 must not be removed from `agents/<name>.toml` so other hosts can continue using them.
 The `--prune` flag has been removed from `aikito doctor`. Offline
-agents are preserved safely across all machines.
+agents are preserved safely across all machines. See
+[Workspace Diagnostics (`doctor`)](doctor.md#safe-auto-fix-boundaries-fix) for
+the full read-only and `--fix` boundary specification.
 
 When projects use overlay mode (linking personal instructions to `.agents/AGENTS.md` alongside
 team rules), `aikito doctor` verifies that the Global `AGENTS.md` contains an intact Overlay

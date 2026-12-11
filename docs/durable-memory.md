@@ -206,7 +206,7 @@ policy.
 
 ## Check Memory Integrity
 
-Use `doctor` to inspect note filenames, wikilinks, staleness, and project links:
+Use [`doctor`](doctor.md) to inspect note filenames, wikilinks, staleness, and project links:
 
 ```bash
 aikito doctor

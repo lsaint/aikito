@@ -300,36 +300,14 @@ every item and path. Targeted project, MCP, and subagent sync commands also
 support `--dry-run`. Consult the [Safety model](safety.md) before applying
 changes to an existing setup.
 
-`doctor` compares registered Agents with the current bundled registry schema.
-Missing fields are warnings; `doctor --fix` adds bundled defaults without
-replacing existing values. Installed supported Agents missing from the registry
-are also reported and can be added by `doctor --fix`.
-Registered bundled Agents that are no longer detected are reported as offline
-and preserved safely in `agents/<name>.toml` for multi-host roaming.
-It also reports each project's native instruction, skill, and memory runtime
-issues. Missing resources point to `sync project`; conflicts remain read-only
-and point to `show project` for review. Findings are aggregated per project;
-when missing resources and conflicts coexist, the conflict action wins.
-The Adoption section uses the same structured findings as `adopt`, including
-the affected resource, source, reason, and exact review or skip command.
-Adoption findings are warnings: `doctor` and `doctor --fix` never import or skip
-resources.
-
-The LocalState section checks host-local project skill copy records under
-`~/.local/state/aikito/project-skills/`. Records for temporary workspaces and
-checkouts that both no longer exist include the cleanup command
-`aikito doctor --fix`. Cleanup rechecks bindings under the writer lock and is
-deferred while transaction journals are present. Unavailable non-temporary
-paths, malformed records, and symlinks are reported and preserved. Ordinary
-`doctor`, including JSON output, never removes or rewrites these records.
-
-The `Validation` section performs deterministic static checks across the
-workspace without invoking an LLM: MCP and subagent compatibility against
-registered agent capabilities, global and project skill scope integrity
-(duplicates, case collisions, missing skills), duplicate instruction content
-between global and project `AGENTS.md`, and broken or unenabled resource
-references (`@skills/...`, `@subagents/...`, `@mcps/...`, `@memory/...`, and
-`[[wikilink]]`) outside fenced code blocks.
+`doctor` is read-only by default (including `--json` output) and never imports,
+skips, or overwrites resources. `doctor --fix` applies only safe, idempotent
+repairs (adding missing bundled agent defaults, updating outdated
+`claude-code.toml` defaults, restoring missing `.git/info/exclude` entries or
+the global Overlay Guidance block, and cleaning abandoned temporary local state
+records under the writer lock). See
+[Workspace Diagnostics (`doctor`)](doctor.md) for the full 12-section overview,
+static validation rules, `--fix` boundaries, and `--json` usage.
 
 When one detected resource is intentionally out of scope, repeat
 `--skip instructions`, `--skip mcp/<name>`, or `--skip subagent/<name>` as

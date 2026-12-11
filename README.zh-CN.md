@@ -124,6 +124,7 @@ Aikito 遵循 Local-first 原则与透明设计：
 - **写入前预检**：`adopt` 与 `sync` 永远在模拟检查后再执行写入。
 - **尊重已有改动**：项目中已修改的复制版 Skill 会阻止该项目同步，等待你检查差异；
   未受管理的目标不会被静默当作 Aikito 的资源。
+- **离线诊断与静态校验**：[`aikito doctor`](docs/doctor.md) 在不调用 LLM 的前提下默认只读检查坏链、配置漂移、重复指令、跨作用域 Skill 冲突、失效的 `@resource`/`[[wikilink]]` 引用与凭据权限。
 - **纯文本与 Git**：无后台守护进程，无私有数据库，不在 prompt 中隐式注入上下文。
 - **自主掌控 Secrets**：工作区是本地 Git 仓库，推送到远端前请审查敏感信息。
 
@@ -141,6 +142,7 @@ Aikito 遵循 Local-first 原则与透明设计：
 - [多机器连接](docs/workspace-portability.md)：多端同步与自定义路径。
 - [CLI 命令参考](docs/cli-reference.md)：命令、参数与 Shell 补全。
 - [Chat Distiller](docs/chat-distiller.md)：将浏览器 AI 对话沉淀为 Inbox 笔记。
+- [工作区诊断（`doctor`，英文）](docs/doctor.md)：离线静态校验、漂移与权限检查、`--json` 输出与 `--fix` 边界。
 - [故障排查](docs/troubleshooting.md)：解决冲突与同步漂移。
 - [Aikito Cloud（可选）](docs/remote-sync.zh-CN.md)：账号连接、自动同步、MCP 客户端接入与恢复码备份。
 - [远程协议与服务端开发（可选）](docs/architecture/remote-protocol.md)：了解同步协议规范，自建私有服务或云端同步后端。

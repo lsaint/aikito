@@ -27,7 +27,7 @@ aikito doctor
 For an existing recognized workspace, initialization records the local pointer
 without changing the workspace files or agent runtime configuration. Review
 doctor findings for installed agents missing from the registry; see
-[agent detection](troubleshooting.md#an-agent-is-missing).
+[agent detection](troubleshooting.md#an-agent-is-missing-or-outdated).
 
 Synchronize the resources that are available on this host:
 

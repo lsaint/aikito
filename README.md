@@ -135,6 +135,7 @@ Aikito is local-first and predictable by design:
 - **Respect existing work**: a locally edited copied project skill blocks its
   sync until you review the difference; an unmanaged target is not silently
   claimed as Aikito's own.
+- **Offline diagnostics & static validation**: [`aikito doctor`](docs/doctor.md) runs read-only checks for broken links, drift, duplicate instructions, cross-scope skill collisions, broken `@resource`/`[[wikilink]]` references, and credential permissions without invoking an LLM.
 - **Plain files & Git**: no background service, no proprietary database, no implicit prompt injection.
 - **You govern secrets**: workspace is a local Git repository; review secrets before pushing.
 
@@ -152,6 +153,7 @@ Visit the full [documentation site](https://lsaint.github.io/aikito/guide/) or d
 - [Connect another machine](docs/workspace-portability.md): multi-machine sync and custom paths.
 - [CLI reference](docs/cli-reference.md): commands, options, and shell completion.
 - [Chat Distiller](docs/chat-distiller.md): distill browser AI chats into Markdown notes in your Inbox.
+- [Workspace diagnostics (`doctor`)](docs/doctor.md): offline static validation, drift checks, `--json` output, and `--fix` boundaries.
 - [Troubleshooting](docs/troubleshooting.md): resolving conflicts and synchronization drift.
 - [Aikito Cloud(optional)](docs/remote-sync.md): automatic synchronization, MCP client access, and recovery.
 - [Remote protocol & self-hosting (optional)](docs/architecture/remote-protocol.md): building custom private services or cloud sync backends.

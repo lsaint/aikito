@@ -33,6 +33,7 @@ the workspace, skip adoption when nothing is detected, then
 - [Keep useful decisions in memory](durable-memory.md).
 - [Manage MCP Servers](mcp-servers.md) or [Manage Subagents](subagents.md).
 - [Stage notes in Inbox](inbox.md) or [distill conversations](chat-distiller.md).
+- [Run workspace diagnostics and static validation (`doctor`)](doctor.md).
 - [Diagnose missing links, conflicts, or drift](troubleshooting.md).
 - [Configure multiple project paths or copied skills](project-configuration.md).
 - [Aikito Cloud](remote-sync.md).
