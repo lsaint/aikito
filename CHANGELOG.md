@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.67.0] - 2026-12-12
+
+### Added
+
+- Added `--on-drift={fail,ask,workspace,project,detach}` to `aikito sync project` to handle copied-skill drift with interactive prompts, pulling project changes back into the workspace (`project`), overwriting from the workspace (`workspace`), or detaching drifted skills from the project (`detach`).
+- Added workspace diagnostics documentation (`docs/doctor.md`) covering `aikito doctor` validation sections and recovery workflows.
+
+### Changed
+
+- Updated `aikito status`, `aikito show project`, and `aikito sync project` drift messages to suggest bidirectional `--on-drift` resolution commands and avoid surfacing redundant `Project apply` errors when only copied-skill drift is present.
+
 ## [1.66.0] - 2026-12-11
 
 ### Added
@@ -1319,7 +1330,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   scanning, integrity checks, and automated tests.
 - Added installation and operational documentation for macOS, Linux, and WSL2.
 
-[Unreleased]: https://github.com/lsaint/aikito/compare/v1.64.2...HEAD
+[Unreleased]: https://github.com/lsaint/aikito/compare/v1.67.0...HEAD
+[1.67.0]: https://github.com/lsaint/aikito/compare/v1.66.0...v1.67.0
+[1.66.0]: https://github.com/lsaint/aikito/compare/v1.65.1...v1.66.0
+[1.65.1]: https://github.com/lsaint/aikito/compare/v1.65.0...v1.65.1
+[1.65.0]: https://github.com/lsaint/aikito/compare/v1.64.3...v1.65.0
+[1.64.3]: https://github.com/lsaint/aikito/compare/v1.64.2...v1.64.3
 [1.64.2]: https://github.com/lsaint/aikito/compare/v1.64.1...v1.64.2
 [1.64.1]: https://github.com/lsaint/aikito/compare/v1.64.0...v1.64.1
 [1.64.0]: https://github.com/lsaint/aikito/compare/v1.63.1...v1.64.0
