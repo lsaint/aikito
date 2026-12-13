@@ -464,7 +464,8 @@ class AikitoPlatformTest(unittest.TestCase):
             private = root / "secret.bin"
             atomic_write_private(private, "secret-token\n", sync_dir=True)
             self.assertEqual(private.read_text(encoding="utf-8"), "secret-token\n")
-            self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
+            if sys.platform != "win32":
+                self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
 
             # Exclusive link commit rejects overwriting existing file without leaving temp files
             with self.assertRaises(FileExistsError):
