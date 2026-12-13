@@ -6,12 +6,11 @@ import hashlib
 import os
 import shutil
 import sys
-import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
 
-from .compat import normalize_file_bytes
+from .compat import atomic_replace_directory, normalize_file_bytes
 from .templating import BUNDLED_SKILL_NAMES, bundled_skill_path
 
 
@@ -98,18 +97,7 @@ def _backup_target(target: Path, backup: Path) -> None:
 
 
 def _replace_directory(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    staging_root = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
-    staged = staging_root / target.name
-    try:
-        shutil.copytree(source, staged)
-        if target.is_symlink() or target.is_file():
-            target.unlink()
-        elif target.is_dir():
-            shutil.rmtree(target)
-        os.replace(staged, target)
-    finally:
-        shutil.rmtree(staging_root, ignore_errors=True)
+    atomic_replace_directory(source, target)
 
 
 def refresh_bundled_skills(

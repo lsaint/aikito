@@ -24,7 +24,7 @@ import sys
 import tempfile
 import webbrowser
 from pathlib import Path
-from typing import Sequence
+from typing import Any, Sequence
 
 SYMLINK_REQUIREMENT_GUIDANCE = (
     "[ERROR] Aikito requires symbolic link support to manage Agent resources.\n"
@@ -380,6 +380,43 @@ def _atomic_write_text(
         raise
 
 
+def atomic_replace_directory(
+    source: Path,
+    target: Path,
+    *,
+    ignore: Any = None,
+) -> None:
+    """Replace *target* with a copy of *source* without leaving a delete-before-replace window.
+
+    Stages the copy in a sibling temporary directory, moves any existing target
+    (directory, file, or symlink) aside as a backup before swapping in the staged
+    directory, and restores the backup if replacement fails.
+    """
+    target.parent.mkdir(parents=True, exist_ok=True)
+    staging_root = Path(tempfile.mkdtemp(prefix=f".{target.name}-", dir=target.parent))
+    staged = staging_root / "staged"
+    backup = staging_root / "original"
+    had_target = os.path.lexists(target)
+    applied = False
+    try:
+        shutil.copytree(source, staged, ignore=ignore)
+        if had_target:
+            os.replace(target, backup)
+        os.replace(staged, target)
+        applied = True
+    except Exception:
+        if applied and os.path.lexists(target):
+            if target.is_symlink() or target.is_file():
+                target.unlink(missing_ok=True)
+            else:
+                shutil.rmtree(target, ignore_errors=True)
+        if had_target and os.path.lexists(backup) and not os.path.lexists(target):
+            os.replace(backup, target)
+        raise
+    finally:
+        shutil.rmtree(staging_root, ignore_errors=True)
+
+
 def check_directory_permissions(path: Path) -> tuple[bool, str]:
     """Check that a state or transaction directory has secure permissions.
 
@@ -568,9 +605,8 @@ def is_directory_case_sensitive(path: Path) -> bool:
     """Return True if the directory at *path* is case-sensitive, False otherwise.
 
     On Windows, NTFS volumes may have per-directory case-sensitivity enabled
-    (Win10 1803+).  GetVolumeInformationW only exposes the volume-level flag and
-    misreports per-directory state, so we probe with a temporary scratch file pair
-    instead.  Falls back conservatively to False if the probe cannot be performed.
+    (Win10 1803+).  We query per-directory case sensitivity via
+    NtQueryInformationFile and fall back to GetVolumeInformationW if unavailable.
     On macOS, getattrlist is used against the containing volume.  On Linux and
     other POSIX systems the filesystem is assumed case-sensitive.
     """
@@ -581,8 +617,6 @@ def is_directory_case_sensitive(path: Path) -> bool:
         if not probe_dir.is_dir():
             return False
         try:
-            import ctypes
-
             # 1. Query per-directory case sensitivity via NtQueryInformationFile (Win10 1803+)
             # Open handle with FILE_READ_ATTRIBUTES and FILE_FLAG_BACKUP_SEMANTICS (read-only query on directory)
             FILE_READ_ATTRIBUTES = 0x0080

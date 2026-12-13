@@ -331,7 +331,7 @@ def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSumma
 
         notes_dir = project_dir / "memory" / "notes"
         memory_notes_count = (
-            sum(1 for note in notes_dir.rglob("*.md") if note.is_file())
+            sum(1 for note in notes_dir.glob("*.md") if note.is_file())
             if notes_dir.is_dir()
             else 0
         )

@@ -1618,6 +1618,48 @@ instruction_path = ".codex/AGENTS.md"
                 self.assertIn("Pending:", lines[0])
                 self.assertNotIn("Rev None", lines[0])
 
+    def test_collect_memory_status_and_notes_respect_home_and_detect_conflict(
+        self,
+    ) -> None:
+        from aikito.status import collect_memory_notes_rows, collect_memory_status_rows
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            aikito_dir = root / "workspace"
+            fake_home = root / "custom-home"
+            checkout = fake_home / "code" / "demo"
+            checkout.mkdir(parents=True)
+            init_workspace(aikito_dir, fake_home)
+
+            proj_dir = aikito_dir / "projects" / "demo"
+            notes_dir = proj_dir / "memory" / "notes"
+            notes_dir.mkdir(parents=True, exist_ok=True)
+            (proj_dir / "agent.toml").write_text(
+                'name = "demo"\npath = "~/code/demo"\n',
+                encoding="utf-8",
+            )
+            (notes_dir / "alpha.md").write_text("# Alpha\n", encoding="utf-8")
+
+            # Empty .agents/memory container without notes symlink is MISSING, not OK
+            (checkout / ".agents" / "memory").mkdir(parents=True)
+            note_rows_missing = collect_memory_notes_rows(
+                aikito_dir, fake_home, project="demo"
+            )
+            self.assertEqual(len(note_rows_missing), 1)
+            self.assertEqual(note_rows_missing[0].link_status, "MISSING")
+
+            # Conflicting regular directory at .agents/memory/notes must report CONFLICT
+            (checkout / ".agents" / "memory" / "notes").mkdir(parents=True)
+
+            mem_rows, _total, issues = collect_memory_status_rows(aikito_dir, fake_home)
+            demo_row = next(r for r in mem_rows if r.name == "demo")
+            self.assertEqual(demo_row.status, "CONFLICT")
+            self.assertGreaterEqual(issues, 1)
+
+            note_rows = collect_memory_notes_rows(aikito_dir, fake_home, project="demo")
+            self.assertEqual(len(note_rows), 1)
+            self.assertEqual(note_rows[0].link_status, "CONFLICT")
+
 
 if __name__ == "__main__":
     unittest.main()

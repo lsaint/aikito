@@ -5,7 +5,7 @@ import os
 import re
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 URL_PATTERN = re.compile(r"https?://[^\s<>\"']+")
 SENSITIVE_URL_PARAMETERS = frozenset(
@@ -138,6 +138,7 @@ _INLINE_ENV_REFERENCE_PATTERN = re.compile(
     r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\{env:([A-Za-z_][A-Za-z0-9_]*)\}"
 )
 _BEARER_PREFIX_PATTERN = re.compile(r"^Bearer\s+(.+)$", re.IGNORECASE)
+_BARE_UPPER_ENV_REFERENCE_PATTERN = re.compile(r"^\$[A-Z_][A-Z0-9_]*$")
 
 _CREDENTIAL_HEADER_FRAGMENTS = (
     "authorization",
@@ -347,3 +348,85 @@ def _redact_sensitive_urls(text: str) -> str:
         ),
         text,
     )
+
+
+def sanitize_mcp_url(url: str, server_name: str) -> tuple[str, list[str]]:
+    """Strip userinfo credentials and sensitive query parameters from a remote MCP URL.
+
+    Returns ``(sanitized_url, warnings)``; warning messages never include secret values.
+    """
+    try:
+        parts = urlsplit(url)
+    except Exception:
+        return url, []
+
+    warnings: list[str] = []
+
+    netloc = parts.netloc
+    if parts.username or parts.password:
+        host = parts.hostname or ""
+        if parts.port:
+            host = f"{host}:{parts.port}"
+        netloc = host
+        warnings.append(
+            f"[SECURITY] URL for '{server_name}' contains userinfo credentials. "
+            f"Stripped from canonical TOML to prevent leakage into workspace. "
+            f"Supply credentials via headers or environment variables."
+        )
+
+    raw_query = parts.query
+    if raw_query:
+        params = parse_qsl(raw_query, keep_blank_values=True)
+        clean_params = []
+        stripped_names: list[str] = []
+        for key, value in params:
+            if is_sensitive_url_parameter(key):
+                stripped_names.append(key)
+            else:
+                clean_params.append((key, value))
+        if stripped_names:
+            raw_query = urlencode(clean_params)
+            warnings.append(
+                f"[SECURITY] URL for '{server_name}' contains sensitive query parameter(s): "
+                f"{', '.join(stripped_names)}. "
+                f"Stripped from canonical TOML to prevent leakage into workspace. "
+                f"Supply credentials via headers or environment variables."
+            )
+
+    sanitized = urlunsplit(
+        (parts.scheme, netloc, parts.path, raw_query, parts.fragment)
+    )
+    return sanitized, warnings
+
+
+def sanitize_mcp_headers(
+    headers: Mapping[str, Any], server_name: str
+) -> tuple[dict[str, str], list[str]]:
+    """Replace plaintext credential header values with ``${AIKITO_<SERVER>_<KEY>}``."""
+    sanitized: dict[str, str] = {}
+    warnings: list[str] = []
+    safe_server_name = "".join(
+        char if char.isalnum() else "_" for char in server_name.upper()
+    )
+    for key, value in headers.items():
+        value_text = str(value)
+        is_reference = (
+            _environment_reference(value_text) is not None
+            or bearer_env_reference(value_text) is not None
+            or _BARE_UPPER_ENV_REFERENCE_PATTERN.fullmatch(value_text) is not None
+        )
+        if _is_credential_header(key) and not is_reference:
+            safe_key = "".join(char if char.isalnum() else "_" for char in key.upper())
+            env_var_name = f"AIKITO_{safe_server_name}_{safe_key}"
+            placeholder = f"${{{env_var_name}}}"
+            sanitized[key] = placeholder
+            warnings.append(
+                f"[SECURITY] Detected plaintext secret in header '{key}'. "
+                f"Replaced with environment variable reference '{placeholder}' to prevent secret leakage into workspace.\n"
+                f"       To provide this credential at runtime, set the environment variable and run:\n"
+                f"         export {env_var_name}=<your-secret-value>\n"
+                f"       (or configure canonical [authentication] via 'aikito auth mcp')"
+            )
+        else:
+            sanitized[key] = value_text
+    return sanitized, warnings

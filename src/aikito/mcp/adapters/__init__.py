@@ -244,15 +244,15 @@ def _build_copilot_json(url, override, authentication, headers, server_name):
         "url": url,
         "tools": ["*"],
     }
-    if headers:
+    if authentication:
+        desired["headers"] = {
+            "Authorization": f"${{{authentication.authorization_env}}}"
+        }
+    elif headers:
         copilot_headers: dict[str, str] = {}
         for k, v in headers.items():
             copilot_headers[k] = format_env_references(v, "${{{var}}}")
         desired["headers"] = copilot_headers
-    elif authentication:
-        desired["headers"] = {
-            "Authorization": f"${{{authentication.authorization_env}}}"
-        }
     else:
         desired["headers"] = {}
     return desired, False, ""
@@ -297,7 +297,11 @@ def _build_dsh_cordis(url, override, authentication, headers, server_name):
         "transport": transport,
         "url": url,
     }
-    if headers:
+    if authentication:
+        desired["headers"] = {
+            "Authorization": f"!!js process.env.{authentication.authorization_env}"
+        }
+    elif headers:
         dsh_headers: dict[str, str] = {}
         for k, v in headers.items():
             env_ref = _environment_reference(v)
@@ -306,10 +310,6 @@ def _build_dsh_cordis(url, override, authentication, headers, server_name):
             else:
                 dsh_headers[k] = v
         desired["headers"] = dsh_headers
-    elif authentication:
-        desired["headers"] = {
-            "Authorization": f"!!js process.env.{authentication.authorization_env}"
-        }
     if "timeout" in override:
         desired["toolCallTimeoutMs"] = override["timeout"]
     return desired, False, ""

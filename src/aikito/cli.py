@@ -192,8 +192,8 @@ def get_aikito_dir() -> Path:
     return resolve_workspace(Path.home())
 
 
-def get_agents_dir() -> Path:
-    return Path.home() / ".agents"
+def get_agents_dir(home: Optional[Path] = None) -> Path:
+    return (home if home is not None else Path.home()) / ".agents"
 
 
 def cmd_migrate_workspace_resources(args: argparse.Namespace) -> None:
@@ -353,7 +353,7 @@ def sync_global_resources(
     load_agent_definitions = _lazy_attr("load_agent_definitions")
     outdated_bundled_skills = _lazy_attr("outdated_bundled_skills")
 
-    container_path = get_agents_dir() / "skills"
+    container_path = get_agents_dir(home) / "skills"
     plan = build_global_sync_plan(
         aikito_dir,
         home,
@@ -591,28 +591,6 @@ def cmd_project_sync(args: argparse.Namespace) -> None:
             sync_kwargs["on_drift"] = on_drift
         if not sync_project_by_name(aikito_dir, home, p, **sync_kwargs):
             sys.exit(1)
-
-
-def _sync_project_active_entries(
-    aikito_dir: Path,
-    project_name: str,
-    binding: Any,
-    data: dict,
-    home: Path,
-    *,
-    dry_run: bool,
-    force: bool,
-) -> bool:
-    sync_project = _lazy_attr("sync_project")
-
-    require_symlink_support()
-    return sync_project(
-        aikito_dir,
-        home,
-        project_name,
-        dry_run=dry_run,
-        force=force,
-    )
 
 
 def cmd_mcp_sync(args: argparse.Namespace) -> None:
@@ -1461,7 +1439,14 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 
         print(json.dumps(_report_to_dict(report), ensure_ascii=False, indent=2))
     else:
-        print(render_doctor_report(report, is_tty=use_unicode, no_color=not use_color))
+        print(
+            render_doctor_report(
+                report,
+                is_tty=use_unicode,
+                no_color=not use_color,
+                use_unicode=use_unicode,
+            )
+        )
         print_bundled_skill_notice(aikito_dir)
 
     if report.fail_count > 0:

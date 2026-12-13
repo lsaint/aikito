@@ -3,6 +3,7 @@ import io
 import json
 import sys
 import tempfile
+import tomllib
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -1248,6 +1249,91 @@ url = "https://example.com/shared"
             self.assertEqual(len(result.written_files), 1)
             self.assertGreater(len(result.unwritten_files), 0)
             self.assertNotIn(result.written_files[0], result.unwritten_files)
+
+    def test_adopt_sanitizes_mcp_url_and_strict_headers_and_quotes_overrides(
+        self,
+    ) -> None:
+        (self.fake_home / ".claude.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "remote-sec": {
+                            "url": "https://user:pass@example.com/mcp?api_key=leak&mode=fast",
+                            "headers": {
+                                "Authorization": "Bearer secret-${notref}",
+                                "X-Api-Key": "$plaintext",
+                                "X-Safe-Auth": "Bearer ${VALID_TOKEN}",
+                            },
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        agy_dir = self.fake_home / ".gemini" / "config"
+        agy_dir.mkdir(parents=True, exist_ok=True)
+        (agy_dir / "mcp_config.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "agy-sec": {
+                            "serverUrl": "https://tok:sec@api.example.com/sse?token=secret123&v=2",
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        with patch("sys.stderr", new_callable=io.StringIO):
+            plan = build_adopt_plan(self.target_path, self.fake_home)
+
+        servers = {srv.server_name: srv for srv in plan.mcp_servers}
+        self.assertEqual(
+            servers["remote-sec"].config_data["url"],
+            "https://example.com/mcp?mode=fast",
+        )
+        self.assertEqual(
+            servers["remote-sec"].config_data["headers"]["Authorization"],
+            "${AIKITO_REMOTE_SEC_AUTHORIZATION}",
+        )
+        self.assertEqual(
+            servers["remote-sec"].config_data["headers"]["X-Api-Key"],
+            "${AIKITO_REMOTE_SEC_X_API_KEY}",
+        )
+        self.assertEqual(
+            servers["remote-sec"].config_data["headers"]["X-Safe-Auth"],
+            "Bearer ${VALID_TOKEN}",
+        )
+        self.assertEqual(
+            servers["agy-sec"].config_data["url"],
+            "https://api.example.com/sse?v=2",
+        )
+
+        from aikito.adopt import MCPServerAdoption, render_mcp_server_file
+
+        content, _msg = render_mcp_server_file(
+            MCPServerAdoption(
+                server_name="quoted-test",
+                agents=["my.agent"],
+                config_data={
+                    "transport": "remote",
+                    "url": "https://example.com/mcp",
+                    "overrides": {
+                        "my.agent": {
+                            "sub key": {"client id": "abc"},
+                            "custom key": 42,
+                        }
+                    },
+                },
+                source_agent="my.agent",
+                source_file=self.fake_home / ".claude.json",
+            )
+        )
+        self.assertIsNotNone(content)
+        parsed = tomllib.loads(content or "")
+        self.assertEqual(parsed["overrides"]["my.agent"]["custom key"], 42)
+        self.assertEqual(parsed["overrides"]["my.agent"]["sub key"]["client id"], "abc")
 
 
 if __name__ == "__main__":

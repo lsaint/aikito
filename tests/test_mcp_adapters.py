@@ -313,3 +313,23 @@ def test_redact_and_describe_bearer_env_reference():
         describe_mcp_auth({"headers": {"Authorization": "Bearer ${ZEUS_TOKEN}"}})
         == "Bearer · env header"
     )
+
+
+def test_authentication_takes_precedence_over_headers_for_all_adapters(monkeypatch):
+    from aikito.mcp.model import BasicTokenAuth
+
+    auth = BasicTokenAuth(
+        account_email="user@example.com",
+        token_env="TEST_API_TOKEN",
+        authorization_env="TEST_AUTH_HEADER",
+    )
+    monkeypatch.setenv("TEST_API_TOKEN", "secret")
+    headers = {"X-Custom": "plain"}
+
+    for fmt in ("copilot_json", "dsh_cordis"):
+        desired, _, missing = get_mcp_adapter(fmt).build_desired(
+            "https://example.com/mcp", {}, auth, headers, "srv"
+        )
+        assert missing == ""
+        assert "Authorization" in desired["headers"]
+        assert "X-Custom" not in desired["headers"]

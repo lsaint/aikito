@@ -547,6 +547,39 @@ def collect_agent_status_rows(
     return rows, agent_issues, total_subagents_count, total_mcp_count
 
 
+def _project_memory_link_status(
+    inspection: WorkspaceInspectionContext,
+    project_name: str,
+    toml_data: dict[str, Any],
+    binding: Any,
+    *,
+    unbound_status: str = "N/A",
+) -> str:
+    """Summarize project memory link status across active checkouts via inspection."""
+    if not binding:
+        return unbound_status
+    if binding.active_entries:
+        active_statuses: list[str] = []
+        for entry in binding.active_entries:
+            views = inspection.project_memory_views(
+                project_name, toml_data, entry.resolved_path
+            )
+            if any(v.status == InspectionStatus.CONFLICT for v in views):
+                active_statuses.append("CONFLICT")
+            elif any(v.status == InspectionStatus.MISSING for v in views):
+                active_statuses.append("MISSING")
+            else:
+                active_statuses.append("OK")
+        if "CONFLICT" in active_statuses:
+            return "CONFLICT"
+        if "MISSING" in active_statuses:
+            return "MISSING"
+        return "OK"
+    if binding.offline_entries:
+        return "OFFLINE"
+    return unbound_status
+
+
 def collect_memory_status_rows(
     aikito_dir: Path,
     home: Path,
@@ -608,40 +641,24 @@ def collect_memory_status_rows(
                     try:
                         with open(agent_toml, "rb") as f:
                             toml_data = tomllib.load(f)
-                        binding = resolve_project_binding(toml_data, Path.home())
+                        binding = resolve_project_binding(toml_data, home)
                     except (tomllib.TOMLDecodeError, OSError) as exc:
                         print(
                             f"[WARN] Failed to read configuration for project '{proj_folder.name}': {exc}",
                             file=sys.stderr,
                         )
+                        toml_data = {}
                         binding = None
 
-                    if binding and binding.active_entries:
-                        active_statuses = []
-                        for entry in binding.active_entries:
-                            views = inspection.project_memory_views(
-                                proj_folder.name, toml_data, entry.resolved_path
-                            )
-                            if any(
-                                v.status == InspectionStatus.CONFLICT for v in views
-                            ):
-                                active_statuses.append("CONFLICT")
-                            elif any(
-                                v.status == InspectionStatus.MISSING for v in views
-                            ):
-                                active_statuses.append("MISSING")
-                            else:
-                                active_statuses.append("OK")
-                        if "CONFLICT" in active_statuses:
-                            p_link_status = "CONFLICT"
-                            mem_issues += 1
-                        elif "MISSING" in active_statuses:
-                            p_link_status = "MISSING"
-                            mem_issues += 1
-                        else:
-                            p_link_status = "OK"
-                    elif binding and binding.offline_entries:
-                        p_link_status = "OFFLINE"
+                    p_link_status = _project_memory_link_status(
+                        inspection,
+                        proj_folder.name,
+                        toml_data,
+                        binding,
+                        unbound_status="N/A",
+                    )
+                    if p_link_status in ("CONFLICT", "MISSING"):
+                        mem_issues += 1
                 else:
                     p_link_status = "N/A"
 
@@ -892,6 +909,7 @@ def collect_memory_notes_rows(
 
     # 2. Project Memory Notes
     if project is None or project.lower() != "global":
+        inspection = create_inspection_context(aikito_dir, home)
         projects_dir = aikito_dir / "projects"
         if projects_dir.is_dir():
             for proj_folder in sorted(projects_dir.iterdir()):
@@ -908,16 +926,13 @@ def collect_memory_notes_rows(
                             with open(agent_toml, "rb") as f:
                                 data = tomllib.load(f)
                             binding = resolve_project_binding(data, home)
-                            if binding.active_entries:
-                                if all(
-                                    (e.resolved_path / ".agents" / "memory").exists()
-                                    for e in binding.active_entries
-                                ):
-                                    link_st = "OK"
-                                else:
-                                    link_st = "MISSING"
-                            elif binding.entries:
-                                link_st = "OFFLINE"
+                            link_st = _project_memory_link_status(
+                                inspection,
+                                proj_folder.name,
+                                data,
+                                binding,
+                                unbound_status="MISSING",
+                            )
                         except Exception:
                             pass
 

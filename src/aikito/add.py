@@ -12,10 +12,11 @@ import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 from . import mcp
 from .compat import _atomic_write_text, require_symlink_support, safe_relative_path
+from .mcp.redact import sanitize_mcp_headers, sanitize_mcp_url
 from .frontmatter import (
     _parse_markdown_frontmatter,
     _update_markdown_frontmatter,
@@ -504,12 +505,12 @@ Describe what this skill does and when agents should use it.
 
             except Exception as exc:
                 # Full rollback of all planned project configs
-                for agent_toml, original_text, _, _ in planned_project_updates:
+                for agent_toml, original_text, _, rb_proj in planned_project_updates:
                     try:
                         _atomic_write_text(agent_toml, original_text, encoding="utf-8")
                     except Exception as rb_exc:
                         print(
-                            f"[ERROR] Failed to rollback configuration for project '{proj}': {rb_exc}",
+                            f"[ERROR] Failed to rollback configuration for project '{rb_proj}': {rb_exc}",
                             file=sys.stderr,
                         )
                 if import_transaction is not None:
@@ -1287,94 +1288,8 @@ def _resolve_mcp_source(
     )
 
 
-def _sanitize_mcp_url(url: str, server_name: str) -> Tuple[str, List[str]]:
-    """
-    Strip credentials from a URL before writing it to the Git-tracked canonical TOML.
-
-    - Removes userinfo (user:password@host) from the netloc.
-    - Removes query-string parameters whose names are identified as sensitive
-      by mcp.is_sensitive_url_parameter() (exact match + substring heuristics).
-
-    Returns the sanitized URL and a list of warning messages (never including the
-    actual secret values).
-    """
-    try:
-        parts = urlsplit(url)
-    except Exception:
-        return url, []
-
-    warnings: List[str] = []
-
-    # Strip userinfo (e.g. https://user:pass@host/path)
-    netloc = parts.netloc
-    if parts.username or parts.password:
-        host = parts.hostname or ""
-        if parts.port:
-            host = f"{host}:{parts.port}"
-        netloc = host
-        warnings.append(
-            f"[SECURITY] URL for '{server_name}' contains userinfo credentials. "
-            f"Stripped from canonical TOML to prevent leakage into workspace. "
-            f"Supply credentials via headers or environment variables."
-        )
-
-    raw_query = parts.query
-    if raw_query:
-        params = parse_qsl(raw_query, keep_blank_values=True)
-        clean_params = []
-        stripped_names: List[str] = []
-        for k, v in params:
-            if mcp.is_sensitive_url_parameter(k):
-                stripped_names.append(k)
-            else:
-                clean_params.append((k, v))
-        if stripped_names:
-            raw_query = urlencode(clean_params)
-            warnings.append(
-                f"[SECURITY] URL for '{server_name}' contains sensitive query parameter(s): "
-                f"{', '.join(stripped_names)}. "
-                f"Stripped from canonical TOML to prevent leakage into workspace. "
-                f"Supply credentials via headers or environment variables."
-            )
-
-    sanitized = urlunsplit(
-        (parts.scheme, netloc, parts.path, raw_query, parts.fragment)
-    )
-    return sanitized, warnings
-
-
-def _sanitize_mcp_headers(
-    headers: Dict[str, Any], server_name: str
-) -> Tuple[Dict[str, str], List[str]]:
-    """
-    Sanitize headers to detect plaintext secrets (e.g. Bearer tokens, API keys, passwords, cookies)
-    and replace them with secure environment variable placeholders (${AIKITO_<SERVER>_<KEY>})
-    to prevent committing plaintext secrets to the Git-tracked workspace.
-    """
-    sanitized: Dict[str, str] = {}
-    warnings: List[str] = []
-    safe_server_name = "".join(
-        char if char.isalnum() else "_" for char in server_name.upper()
-    )
-    for key, value in headers.items():
-        value_text = str(value)
-        is_reference = mcp.environment_reference(value_text) is not None
-        is_sensitive = mcp.is_credential_header(key)
-        if is_sensitive and not is_reference:
-            safe_key = "".join(char if char.isalnum() else "_" for char in key.upper())
-            placeholder = f"${{AIKITO_{safe_server_name}_{safe_key}}}"
-            sanitized[key] = placeholder
-            env_var_name = f"AIKITO_{safe_server_name}_{safe_key}"
-            warnings.append(
-                f"[SECURITY] Detected plaintext secret in header '{key}'. "
-                f"Replaced with environment variable reference '{placeholder}' to prevent secret leakage into workspace.\n"
-                f"       To provide this credential at runtime, set the environment variable and run:\n"
-                f"         export {env_var_name}=<your-secret-value>\n"
-                f"       (or configure canonical [authentication] via 'aikito auth mcp')"
-            )
-        else:
-            sanitized[key] = value_text
-    return sanitized, warnings
+_sanitize_mcp_url = sanitize_mcp_url
+_sanitize_mcp_headers = sanitize_mcp_headers
 
 
 def add_mcp(
@@ -1570,9 +1485,27 @@ def add_mcp(
     if "overrides" in existing_data and isinstance(existing_data["overrides"], dict):
         for agent_key, override_vals in sorted(existing_data["overrides"].items()):
             if isinstance(override_vals, dict):
-                lines.append(f"\n[overrides.{format_toml_key(agent_key)}]")
-                for k, v in sorted(override_vals.items()):
-                    lines.append(f"{format_toml_key(k)} = {format_toml_value(v)}")
+                quoted_agent = format_toml_key(str(agent_key))
+                scalar_fields = {
+                    k: v for k, v in override_vals.items() if not isinstance(v, dict)
+                }
+                nested_tables = {
+                    k: v for k, v in override_vals.items() if isinstance(v, dict)
+                }
+                if scalar_fields:
+                    lines.append(f"\n[overrides.{quoted_agent}]")
+                    for k, v in sorted(scalar_fields.items()):
+                        lines.append(
+                            f"{format_toml_key(str(k))} = {format_toml_value(v)}"
+                        )
+                for nk, nv in sorted(nested_tables.items()):
+                    lines.append(
+                        f"\n[overrides.{quoted_agent}.{format_toml_key(str(nk))}]"
+                    )
+                    for nok, nov in sorted(nv.items()):
+                        lines.append(
+                            f"{format_toml_key(str(nok))} = {format_toml_value(nov)}"
+                        )
 
     mcp_content = "\n".join(lines) + "\n"
 

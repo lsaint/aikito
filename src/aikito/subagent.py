@@ -953,7 +953,6 @@ def sync_subagent_configs(
     plan: SubagentPlan | None = None,
 ) -> bool:
     if plan is None:
-        normalized_force: set[str] = set()
         if force_targets is not None:
             if not force_targets:
                 raise SubagentConfigError(
@@ -964,7 +963,6 @@ def sync_subagent_configs(
                     raise SubagentConfigError(
                         f"Invalid --force target '{ft}'. Must be in format <agent>/<subagent>"
                     )
-                normalized_force.add(ft.strip())
 
         plan = build_subagent_plan(
             aikito_dir=aikito_dir,
@@ -1041,32 +1039,3 @@ def sync_subagent_configs(
 
     print("[SUCCESS] Subagent synchronization completed successfully.")
     return True
-
-
-def status_subagent_configs(aikito_dir: Path, home: Path) -> bool:
-    plan = build_subagent_plan(aikito_dir, home)
-    all_ok = True
-
-    print("[INFO] Subagent Status Report:")
-    for op in plan.operations:
-        target_key = f"{op.target.agent}/{op.target.logical_identity}"
-        if op.action == "SKIP":
-            print(f"  [SKIP] {op.target.agent}: no subagents configured")
-        elif op.action == "NOOP":
-            print(f"  [OK] {target_key}")
-        elif op.action in ("CREATE", "UPDATE"):
-            all_ok = False
-            print(f"  [{op.action}] {target_key} -> {op.target.path} ({op.reason})")
-        elif op.action == "CONFLICT":
-            all_ok = False
-            print(f"  [CONFLICT] {target_key} -> {op.target.path}")
-        elif op.action in ("ORPHAN", "REMOVE"):
-            all_ok = False
-            print(f"  [ORPHAN] {target_key} -> {op.target.path}")
-        elif op.action == "ERROR":
-            all_ok = False
-            print(f"  [ERROR] {target_key}: {op.reason}")
-
-    if all_ok:
-        print("[SUCCESS] All subagent configurations are up-to-date.")
-    return all_ok

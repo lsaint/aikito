@@ -165,3 +165,52 @@ def test_multiline_close_with_extra_content_quotes(quotes):
     text = '[t]\ns = """a' + quotes + "\nx = 1\n"
     assert find_key_span(text, ("t"), "x") is not None
     assert [h.path for h in table_headers(text)] == [("t",)]
+
+
+def test_adopt_field_quotes_non_bare_section_headers():
+    from aikito.workspace.toml_render import _adopt_field
+
+    rendered = _adopt_field('name = "x"\n', ["my section", "sub.key"], "flag", True)
+    parsed = tomllib.loads(rendered)
+    assert parsed["my section"]["sub.key"]["flag"] is True
+
+
+def test_add_candidate_path_handles_trailing_comments_and_multiline_path(tmp_path):
+    from aikito.project_config import add_candidate_path_to_content
+
+    inline_dict = 'paths = { path_1 = "/a" } # comment with }\n'
+    updated_dict = add_candidate_path_to_content(inline_dict, "/b", tmp_path)
+    assert updated_dict is not None
+    assert "# comment with }" in updated_dict
+    assert tomllib.loads(updated_dict)["paths"] == {"path_1": "/a", "path_2": "/b"}
+
+    inline_list = 'paths = ["/a"] # comment with ]\n'
+    updated_list = add_candidate_path_to_content(inline_list, "/b", tmp_path)
+    assert updated_list is not None
+    assert "# comment with ]" in updated_list
+    assert tomllib.loads(updated_list)["paths"] == ["/a", "/b"]
+
+    multiline_path = 'path = [\n    "/a",\n] # legacy\n'
+    updated_legacy = add_candidate_path_to_content(multiline_path, "/b", tmp_path)
+    assert updated_legacy is not None
+    assert "# legacy" in updated_legacy
+    assert tomllib.loads(updated_legacy)["paths"] == ["/a", "/b"]
+
+
+def test_init_project_escapes_windows_backslash_path(tmp_path, monkeypatch):
+    from aikito.init import init_project, init_workspace
+
+    workspace = tmp_path / "ws"
+    home = tmp_path / "home"
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    assert init_workspace(workspace, home)
+    monkeypatch.setattr(
+        "aikito.init._display_path", lambda _p, _h: r"C:\Users\dev\my proj"
+    )
+    name = init_project(workspace, proj, project_name="winproj", home=home)
+    assert name == "winproj"
+    parsed = tomllib.loads(
+        (workspace / "projects" / "winproj" / "agent.toml").read_text(encoding="utf-8")
+    )
+    assert parsed["path"] == r"C:\Users\dev\my proj"

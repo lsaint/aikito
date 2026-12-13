@@ -699,8 +699,11 @@ def check_memory_integrity(
             body = note_file.read_text(encoding="utf-8", errors="ignore")
             referenced = extract_wikilink_targets(body)
             for target in sorted(referenced):
+                base_target = target.split("#", 1)[0].strip()
+                if not base_target:
+                    continue
                 found, hint_scope, name = resolve_wikilink_target(
-                    target, own_key, stems_by_scope
+                    base_target, own_key, stems_by_scope
                 )
                 if not found:
                     findings.append(
@@ -1899,47 +1902,6 @@ def check_local_state(home: Path) -> DoctorSection:
             _ok("No stale or unverifiable local skill state or checkout approval")
         )
     return DoctorSection(name="LocalState", findings=findings)
-
-
-def _find_agent_references(aikito_dir: Path, agent_name: str) -> list[str]:
-    references: list[str] = []
-    subagents_dir = aikito_dir / "subagents"
-    if subagents_dir.is_dir():
-        from .workspace.layout import WorkspaceLayoutError, parse_subagent_file
-
-        for path in sorted(subagents_dir.glob("*.md")):
-            try:
-                metadata, _ = parse_subagent_file(path)
-                if agent_name in metadata["agents"]:
-                    references.append(f"subagents/{path.name}:agents")
-            except (OSError, WorkspaceLayoutError):
-                references.append(f"subagents/{path.name} (cannot verify references)")
-
-    mcps_dir = aikito_dir / "mcps"
-    if mcps_dir.is_dir():
-        for mcp_path in sorted(mcps_dir.glob("*.toml")):
-            try:
-                document = tomllib.loads(mcp_path.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                references.append(f"mcps/{mcp_path.name} (cannot verify references)")
-                continue
-
-            pending = [document]
-            found = False
-            while pending and not found:
-                value = pending.pop()
-                if not isinstance(value, dict):
-                    continue
-                agents = value.get("agents")
-                if isinstance(agents, list) and agent_name in agents:
-                    found = True
-                    break
-                pending.extend(
-                    child for child in value.values() if isinstance(child, dict)
-                )
-            if found:
-                references.append(f"mcps/{mcp_path.name}:agents")
-    return references
 
 
 # ---------------------------------------------------------------------------

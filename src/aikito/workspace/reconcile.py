@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import tempfile
 import uuid
 from collections.abc import Mapping
@@ -874,6 +875,72 @@ def recover_reconciliation(local: Path, remote: RemoteStore, home: Path) -> bool
         raise WorkspaceReconcileError(str(exc)) from exc
 
 
+def archive_conflict_payload(
+    workspace: Path,
+    identity: str,
+    payload: ResourcePayload,
+    *,
+    archive_root: str,
+) -> Path:
+    """Persist one logical remote payload under a per-resource archive directory."""
+    resource_dir = f"{archive_root}/{hashlib.sha256(identity.encode()).hexdigest()}"
+    dest = state_path(
+        workspace,
+        f"{resource_dir}/{_archive_relative_path(identity).as_posix()}",
+        create=True,
+    )
+    if isinstance(payload, FilePayload):
+        _write_archive_bytes(dest, payload.data)
+    elif isinstance(payload, TreePayload):
+        dest.mkdir(parents=True, exist_ok=True)
+        for entry in payload.entries:
+            _write_archive_bytes(dest / entry.path, entry.data)
+    elif isinstance(payload, TomlPayload):
+        _write_archive_bytes(dest, payload.text.encode("utf-8"))
+    else:
+        raise WorkspaceReconcileError(f"Unsupported archive payload for {identity}")
+    # The portable payload retains TOML field paths and tree execution flags.
+    atomic_text(
+        state_path(workspace, f"{resource_dir}/resource.json", create=True),
+        json.dumps(
+            {"id": identity, "payload": json.loads(encode_payload(payload))},
+            sort_keys=True,
+        ),
+    )
+    return dest
+
+
+def archive_conflict_local_resource(
+    workspace: Path,
+    identity: str,
+    *,
+    archive_root: str,
+) -> Path | None:
+    """Persist one losing local resource under a per-resource archive directory."""
+    rel_path = _archive_relative_path(identity)
+    local_file = workspace / rel_path
+    if not local_file.exists():
+        return None
+    resource_dir = f"{archive_root}/{hashlib.sha256(identity.encode()).hexdigest()}"
+    dest = state_path(
+        workspace,
+        f"{resource_dir}/{rel_path.as_posix()}",
+        create=True,
+    )
+    if local_file.is_dir():
+        shutil.copytree(local_file, dest, symlinks=True, dirs_exist_ok=True)
+    else:
+        _write_archive_bytes(dest, local_file.read_bytes())
+    atomic_text(
+        state_path(workspace, f"{resource_dir}/resource.json", create=True),
+        json.dumps(
+            {"id": identity, "path": rel_path.as_posix(), "side": "local"},
+            sort_keys=True,
+        ),
+    )
+    return dest
+
+
 def _archive_overwritten_remote(plan: ReconcilePlan, *, timestamp: str) -> None:
     """Keep every remote version that a local UPDATE is about to replace.
 
@@ -900,28 +967,8 @@ def _archive_overwritten_remote(plan: ReconcilePlan, *, timestamp: str) -> None:
             raise WorkspaceReconcileError(
                 f"Cannot archive overwritten remote version: {identity}"
             )
-        resource_dir = f"{archive_root}/{hashlib.sha256(identity.encode()).hexdigest()}"
-        dest = state_path(
-            plan.local,
-            f"{resource_dir}/{_archive_relative_path(identity).as_posix()}",
-            create=True,
-        )
-        if isinstance(payload, FilePayload):
-            _write_archive_bytes(dest, payload.data)
-        elif isinstance(payload, TreePayload):
-            for entry in payload.entries:
-                _write_archive_bytes(dest / entry.path, entry.data)
-        elif isinstance(payload, TomlPayload):
-            _write_archive_bytes(dest, payload.text.encode("utf-8"))
-        else:
-            raise WorkspaceReconcileError(f"Unsupported archive payload for {identity}")
-        # The portable payload retains TOML field paths and tree execution flags.
-        atomic_text(
-            state_path(plan.local, f"{resource_dir}/resource.json", create=True),
-            json.dumps(
-                {"id": identity, "payload": json.loads(encode_payload(payload))},
-                sort_keys=True,
-            ),
+        archive_conflict_payload(
+            plan.local, identity, payload, archive_root=archive_root
         )
 
 

@@ -28,9 +28,10 @@ from typing import Any
 from ..compat import is_windows
 from ..config import get_inbox_path
 from . import service as _service
-from .payload import FilePayload, TomlPayload, TreePayload
 from .reconcile import (
     ReconcilePlan,
+    archive_conflict_local_resource,
+    archive_conflict_payload,
     build_reconcile_plan,
     recover_reconciliation,
     run_reconciliation,
@@ -46,7 +47,6 @@ from .resource_state import (
     WORKER_LOG_STATE,
     WORKER_STATUS_STATE,
     WORKER_STOP_STATE,
-    local_resource_for_id,
     state_path,
 )
 from .resources import (
@@ -207,52 +207,21 @@ def archive_conflict_loser(
     remote_store: RemoteStore | None = None,
     remote_snapshot: RemoteSnapshot | None = None,
     timestamp: str | None = None,
+    archive_root: str | None = None,
 ) -> ArchiveResult:
     """Archive the losing side of a conflicted resource to .local/sync-conflicts."""
     if timestamp is None:
         timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
-
-    try:
-        canonical = local_resource_for_id(item_id, "0" * 64)
-        rel_path = (
-            canonical.parts[0].path if canonical.parts else item_id.replace(":", "/")
-        )
-    except Exception:
-        try:
-            canonical = local_resource_for_id(item_id, "")
-            rel_path = (
-                canonical.parts[0].path
-                if canonical.parts
-                else item_id.replace(":", "/")
-            )
-        except Exception:
-            rel_path = item_id.replace(":", "/")
-
-    dest_path = workspace / SYNC_CONFLICTS_DIR / timestamp / rel_path
+    if archive_root is None:
+        archive_root = f"{SYNC_CONFLICTS_DIR}/{timestamp}-{uuid.uuid4().hex}"
 
     if loser_side == "local":
-        local_file = workspace / rel_path
-        if not local_file.exists():
-            return ArchiveResult(status="no_content")
         try:
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            if local_file.is_dir():
-                shutil.copytree(
-                    local_file, dest_path, symlinks=True, dirs_exist_ok=True
-                )
-            else:
-                tmp_path = (
-                    dest_path.parent / f".tmp-{dest_path.name}-{uuid.uuid4().hex}"
-                )
-                try:
-                    shutil.copy2(local_file, tmp_path)
-                    os.replace(tmp_path, dest_path)
-                finally:
-                    if tmp_path.exists():
-                        try:
-                            tmp_path.unlink()
-                        except Exception:
-                            pass
+            dest_path = archive_conflict_local_resource(
+                workspace, item_id, archive_root=archive_root
+            )
+            if dest_path is None:
+                return ArchiveResult(status="no_content")
             return ArchiveResult(status="archived", path=dest_path)
         except Exception as exc:
             return ArchiveResult(status="failed", error=f"{type(exc).__name__}: {exc}")
@@ -269,21 +238,9 @@ def archive_conflict_loser(
             payload = payloads.get(item_id)
             if payload is None:
                 return ArchiveResult(status="no_content")
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(payload, FilePayload):
-                _atomic_write_bytes(dest_path, payload.data)
-            elif isinstance(payload, TreePayload):
-                dest_path.mkdir(parents=True, exist_ok=True)
-                for entry in payload.entries:
-                    entry_dest = dest_path / entry.path
-                    _atomic_write_bytes(entry_dest, entry.data)
-            elif isinstance(payload, TomlPayload):
-                _atomic_write_bytes(dest_path, payload.text.encode("utf-8"))
-            else:
-                return ArchiveResult(
-                    status="failed",
-                    error=f"Unsupported payload type {type(payload).__name__}",
-                )
+            dest_path = archive_conflict_payload(
+                workspace, item_id, payload, archive_root=archive_root
+            )
             return ArchiveResult(status="archived", path=dest_path)
         except Exception as exc:
             return ArchiveResult(status="failed", error=f"{type(exc).__name__}: {exc}")
@@ -318,6 +275,7 @@ def plan_conflict_resolutions(
     """Determine winner/loser for all conflicts and archive the loser."""
     if timestamp is None:
         timestamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    archive_root = f"{SYNC_CONFLICTS_DIR}/{timestamp}-{uuid.uuid4().hex}"
 
     resolutions: dict[str, str] = {}
     details: dict[str, ConflictResolution] = {}
@@ -350,6 +308,7 @@ def plan_conflict_resolutions(
             remote_store=remote,
             remote_snapshot=plan.remote_snapshot,
             timestamp=timestamp,
+            archive_root=archive_root,
         )
 
         if res.status in ("archived", "no_content"):

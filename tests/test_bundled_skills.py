@@ -1,5 +1,6 @@
 from layout_helpers import write_agents
 import io
+import os
 import shutil
 import tempfile
 import threading
@@ -14,6 +15,7 @@ from aikito.bundled_skills import (
     print_bundled_skill_notice,
     refresh_bundled_skills,
 )
+from aikito.init import init_workspace
 from aikito.instructions import InstructionExecutionResult
 from aikito.skill_state import WorkspaceWriterLock, get_skill_state_dir
 from aikito.templating import BUNDLED_SKILL_NAMES, bundled_skill_path
@@ -363,6 +365,60 @@ class BundledWorkspaceWriterLockTest(unittest.TestCase):
         self.assertFalse(second.is_alive())
         self.assertTrue(second_entered.is_set())
         self.assertEqual(errors, [])
+
+    def test_replace_directory_restores_original_on_swap_failure(self) -> None:
+        from aikito.bundled_skills import _replace_directory
+
+        source = self.root / "source-skill"
+        target = self.root / "target-skill"
+        source.mkdir()
+        target.mkdir()
+        (source / "SKILL.md").write_text("new content\n", encoding="utf-8")
+        (target / "SKILL.md").write_text("original content\n", encoding="utf-8")
+
+        real_replace = os.replace
+        calls = 0
+
+        def fail_second_replace(src, dst):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("simulated swap failure")
+            return real_replace(src, dst)
+
+        with (
+            patch("aikito.compat.os.replace", side_effect=fail_second_replace),
+            self.assertRaises(OSError),
+        ):
+            _replace_directory(source, target)
+
+        self.assertTrue(target.is_dir())
+        self.assertEqual(
+            (target / "SKILL.md").read_text(encoding="utf-8"),
+            "original content\n",
+        )
+
+    def test_sync_global_resources_honors_home_parameter(self) -> None:
+        from aikito.cli import sync_global_resources
+
+        custom_home = self.root / "isolated-home"
+        custom_home.mkdir()
+        ws = self.root / "isolated-ws"
+        init_workspace(ws, custom_home)
+        (ws / "skills" / "demo-skill").mkdir(parents=True, exist_ok=True)
+        (ws / "skills" / "demo-skill" / "SKILL.md").write_text(
+            "---\nname: demo-skill\ndescription: Demo\n---\n",
+            encoding="utf-8",
+        )
+        (ws / "skills.toml").write_text('skills = ["demo-skill"]\n', encoding="utf-8")
+
+        with patch("aikito.cli.load_agent_definitions", return_value={}):
+            result = sync_global_resources(ws, custom_home, dry_run=False)
+
+        self.assertTrue(result.success)
+        self.assertTrue(
+            (custom_home / ".agents" / "skills" / "demo-skill").is_symlink()
+        )
 
 
 if __name__ == "__main__":

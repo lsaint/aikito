@@ -96,13 +96,16 @@ class AutoSyncConflictResolutionTest(unittest.TestCase):
             self.assertIsNotNone(archived.path)
             self.assertTrue(archived.path.exists())
             self.assertIn(
-                ".local/sync-conflicts/20261009-120000/memory/notes/local.md",
+                ".local/sync-conflicts/20261009-120000-",
                 archived.path.as_posix(),
             )
+            self.assertTrue(archived.path.as_posix().endswith("/memory/notes/local.md"))
             self.assertEqual(
                 archived.path.read_text(encoding="utf-8"),
                 "Local content to archive\n",
             )
+            resource_meta = archived.path.parents[2] / "resource.json"
+            self.assertTrue(resource_meta.is_file())
 
     def test_archive_conflict_loser_remote(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -186,6 +189,66 @@ class AutoSyncConflictResolutionTest(unittest.TestCase):
             self.assertEqual(
                 archived.path.read_text(encoding="utf-8"), 'value = "auto"\n'
             )
+
+    def test_plan_conflict_resolutions_preserves_multiple_shared_config_fields(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ws = _workspace(Path(tmp_dir) / "ws")
+            payloads = {
+                "config:memory.stale_days": TomlPayload(
+                    path=("memory", "stale_days"), text="value = 14\n"
+                ),
+                "config:memory.retention": TomlPayload(
+                    path=("memory", "retention"), text="value = 50\n"
+                ),
+            }
+            mock_remote = MagicMock()
+            mock_remote.fetch.side_effect = lambda _snap, ids: {
+                ident: payloads[ident] for ident in ids
+            }
+            mock_plan = MagicMock()
+            mock_plan.is_pairing_resource.return_value = False
+            items = [MagicMock(id=ident) for ident in payloads]
+            mock_plan.conflicts = items
+            mock_plan.local_snapshot.resources = {
+                ident: MagicMock() for ident in payloads
+            }
+            mock_plan.remote_snapshot.resources = {
+                ident: MagicMock() for ident in payloads
+            }
+
+            resolutions, details = plan_conflict_resolutions(
+                mock_plan, ws, mock_remote, timestamp="20261009-120000"
+            )
+            self.assertEqual(set(resolutions.keys()), set(payloads.keys()))
+            paths = {details[ident].archive_path for ident in payloads}
+            self.assertEqual(len(paths), 2)
+            self.assertEqual(
+                {path.read_text(encoding="utf-8") for path in paths},
+                {"value = 14\n", "value = 50\n"},
+            )
+            meta_files = list((ws / ".local/sync-conflicts").glob("**/resource.json"))
+            self.assertEqual(len(meta_files), 2)
+
+    def test_archive_conflict_loser_rejects_symlink_archive_dir(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            base = Path(tmp_dir)
+            ws = _workspace(base / "ws")
+            outside = base / "outside"
+            outside.mkdir()
+            (ws / ".local").mkdir(parents=True, exist_ok=True)
+            try:
+                (ws / ".local/sync-conflicts").symlink_to(
+                    outside, target_is_directory=True
+                )
+            except OSError:
+                self.skipTest("Symlinks are unavailable")
+            note = ws / "memory/notes/local.md"
+            note.parent.mkdir(parents=True, exist_ok=True)
+            note.write_text("secret\n", encoding="utf-8")
+
+            res = archive_conflict_loser(ws, "global-memory:notes/local.md", "local")
+            self.assertEqual(res.status, "failed")
+            self.assertEqual(list(outside.iterdir()), [])
 
     def test_archive_conflict_loser_no_content_when_deleted(self):
         with tempfile.TemporaryDirectory() as tmp_dir:

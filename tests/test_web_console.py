@@ -506,6 +506,12 @@ process.stdout.write(markdown(JSON.parse(process.argv[2]), JSON.parse(process.ar
         self.assertIn("Confirm authorization", resource_access_script)
         self.assertIn("Active grants & revocation", resource_access_script)
         self.assertIn("Revoke on Cloud", resource_access_script)
+        self.assertNotIn("function getGrantsKey(", resource_access_script)
+        self.assertNotIn("function openAccessConfirmations(", resource_access_script)
+        self.assertIn(
+            'activeAccessTimer && document.querySelector("#access-summary-grid")',
+            resource_access_script,
+        )
 
 
 class WebCommandParserTest(unittest.TestCase):

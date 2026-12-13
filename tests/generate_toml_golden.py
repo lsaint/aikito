@@ -230,7 +230,7 @@ PATH_CASES: list[tuple[str, str, str]] = [
     ("inline-dict", 'paths = { path_1 = "/a" }\n', "/b"),
     ("legacy-path-scalar", 'path = "/a"\n', "/b"),
     (
-        "unicode-line-sep-fail-closed",
+        "unicode-line-sep-preserved",
         'name = "a\u2028b"\n[paths]\npath_1 = "/a"\n[other]\nx = 1\n',
         "/b",
     ),
@@ -293,8 +293,6 @@ def generate() -> dict:
             "ok": _remove_subagent_from_toml(text, name)
         }
     for label, content, raw in PATH_CASES:
-        # splitlines()/join cannot preserve \u2028 etc. inside strings; the
-        # round-trip check fails closed. Long-term: char-offset editing.
         try:
             result = add_candidate_path_to_content(content, raw, HOME)
             edit[f"candidate-path/{label}"] = {"ok": result}

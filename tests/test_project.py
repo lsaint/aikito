@@ -1524,6 +1524,23 @@ class ClassifyProjectSkillStateMappingTests(unittest.TestCase):
             self.assertEqual(op_d.action, "CONFLICT")
             self.assertEqual(op_d.rule_id, "INV-TR-09")
 
+    def test_memory_notes_count_ignores_nested_subdirectories(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            workspace = root / "workspace"
+            project_dir = workspace / "projects" / "demo"
+            notes_dir = project_dir / "memory" / "notes"
+            nested_dir = notes_dir / "nested"
+            nested_dir.mkdir(parents=True)
+            write_agents(workspace, "[agents]\n")
+            (project_dir / "agent.toml").write_text('name = "demo"\n', encoding="utf-8")
+            (notes_dir / "top.md").write_text("# Top\n", encoding="utf-8")
+            (nested_dir / "ignored.md").write_text("# Ignored\n", encoding="utf-8")
+
+            summaries = collect_project_summaries(workspace, root)
+            self.assertEqual(len(summaries), 1)
+            self.assertEqual(summaries[0].memory_notes_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

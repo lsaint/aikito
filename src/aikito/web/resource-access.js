@@ -1,9 +1,5 @@
 /* Online selection is immutable; local clicks only confirm or reject it. */
 
-function getGrantsKey(origin) {
-  return "aikito_active_grants" + (origin ? `_${origin}` : "");
-}
-
 function loadActiveGrants(origin) {
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -279,8 +275,6 @@ async function showAccess(data, remember = true) {
     }
   }
 
-  function summary(pending) {}
-
   async function refresh() {
     if (loading || busy) return false;
     loading = true;
@@ -306,7 +300,7 @@ async function showAccess(data, remember = true) {
       const pending = result.requests.filter(
         (request) => !outcomes.has(request.request_id)
       );
-      summary(pending.length);
+      updateAccessPendingBadge(pending.length);
 
       const hasActive =
         latestCloudGrants.length > 0 || loadActiveGrants(latestOrigin).length > 0;
@@ -528,27 +522,32 @@ async function showAccess(data, remember = true) {
   }, 10000);
 }
 
-function openAccessConfirmations() {
-  return showAccess();
+function updateAccessPendingBadge(count) {
+  const accessBtn = document.querySelector("#workspace-access");
+  if (accessBtn) {
+    if (count > 0) accessBtn.setAttribute("data-pending", String(count));
+    else accessBtn.removeAttribute("data-pending");
+  }
+  const accessResource = document.querySelector('.resource[data-access="true"]');
+  if (accessResource) {
+    if (count > 0) accessResource.setAttribute("data-pending", String(count));
+    else accessResource.removeAttribute("data-pending");
+  }
 }
 
 let checkingAccessRequests = false;
 async function checkAccessConfirmations() {
-  if (checkingAccessRequests || document.hidden) return;
+  if (
+    checkingAccessRequests ||
+    document.hidden ||
+    (activeAccessTimer && document.querySelector("#access-summary-grid"))
+  ) {
+    return;
+  }
   checkingAccessRequests = true;
   try {
     const result = await get("/api/access");
-    const count = (result.requests || []).length;
-    const accessBtn = document.querySelector("#workspace-access");
-    if (accessBtn) {
-      if (count > 0) accessBtn.setAttribute("data-pending", String(count));
-      else accessBtn.removeAttribute("data-pending");
-    }
-    const accessResource = document.querySelector('.resource[data-access="true"]');
-    if (accessResource) {
-      if (count > 0) accessResource.setAttribute("data-pending", String(count));
-      else accessResource.removeAttribute("data-pending");
-    }
+    updateAccessPendingBadge((result.requests || []).length);
   } catch {}
   finally {
     checkingAccessRequests = false;

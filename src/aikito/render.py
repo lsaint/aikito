@@ -1299,18 +1299,19 @@ def render_doctor_report(
     *,
     is_tty: bool = True,
     no_color: bool = False,
-    use_unicode: bool = True,
+    use_unicode: Optional[bool] = None,
 ) -> str:
     """Render a DoctorReport as grouped sections with box-drawing borders.
 
     Each section is wrapped in a titled box. Findings are rendered as
     individual lines with status symbols and right borders.
     """
+    resolved_unicode = is_tty if use_unicode is None else use_unicode
     use_color = is_tty and not no_color
 
-    ok_sym = "✓" if use_unicode else "[OK]"
-    fail_sym = "✗" if use_unicode else "[FAIL]"
-    warn_sym = "⚠" if use_unicode else "[WARN]"
+    ok_sym = "✓" if resolved_unicode else "[OK]"
+    fail_sym = "✗" if resolved_unicode else "[FAIL]"
+    warn_sym = "⚠" if resolved_unicode else "[WARN]"
 
     output_blocks: List[str] = []
     max_title_w = max((_get_display_width(s.name) for s in report.sections), default=10)
@@ -1325,7 +1326,7 @@ def render_doctor_report(
         lines.append(
             _render_title_box(
                 section.name,
-                use_unicode=use_unicode,
+                use_unicode=resolved_unicode,
                 use_color=use_color,
                 inner_width=box_inner_width,
             )
@@ -1344,7 +1345,7 @@ def render_doctor_report(
                 render_finding_lines(
                     finding,
                     symbol=sym_colored,
-                    use_unicode=use_unicode,
+                    use_unicode=resolved_unicode,
                     use_color=use_color,
                 )
             )

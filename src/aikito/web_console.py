@@ -50,11 +50,6 @@ def _resolve_web_dir() -> Path:
     return _package_resource_dir("web")
 
 
-_SENSITIVE_KEY = re.compile(
-    r"(token|secret|password|credential|authorization|api[_-]?key)", re.IGNORECASE
-)
-
-
 def _json_value(value: Any) -> Any:
     if dataclasses.is_dataclass(value):
         return {

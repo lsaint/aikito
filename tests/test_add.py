@@ -2503,6 +2503,73 @@ X-Dynamic-Key = "MY_TOKEN_ENV"
         self.assertNotIn("private_mode", stderr_out)
         self.assertNotIn("spr", stderr_out)
 
+    def test_add_mcp_force_preserves_nested_override_tables(self) -> None:
+        mcp_file = self.aikito_dir / "mcps" / "nested-srv.toml"
+        mcp_file.parent.mkdir(parents=True, exist_ok=True)
+        mcp_file.write_text(
+            'transport = "remote"\n'
+            'url = "https://old.example.com/mcp"\n'
+            'agents = ["pi"]\n\n'
+            "[overrides.pi]\n"
+            "timeout = 5000\n\n"
+            "[overrides.pi.oauth]\n"
+            'clientId = "cid"\n',
+            encoding="utf-8",
+        )
+
+        ok = add_mcp(
+            aikito_dir=self.aikito_dir,
+            home=self.home,
+            name="nested-srv",
+            url="https://new.example.com/mcp",
+            force=True,
+        )
+        self.assertTrue(ok)
+        rendered = mcp_file.read_text(encoding="utf-8")
+        self.assertIn("[overrides.pi.oauth]", rendered)
+        parsed = tomllib.loads(rendered)
+        self.assertEqual(parsed["url"], "https://new.example.com/mcp")
+        self.assertEqual(parsed["overrides"]["pi"]["timeout"], 5000)
+        self.assertEqual(parsed["overrides"]["pi"]["oauth"]["clientId"], "cid")
+
+    def test_add_skill_rollback_logs_exact_project_name(self) -> None:
+        for proj_name in ("alpha", "beta"):
+            pdir = self.aikito_dir / "projects" / proj_name
+            pdir.mkdir(parents=True, exist_ok=True)
+            (pdir / "agent.toml").write_text(
+                f'name = "{proj_name}"\nskills = []\n', encoding="utf-8"
+            )
+
+        real_atomic_write = aikito.add._atomic_write_text
+        calls = {"alpha": 0}
+
+        def flaky_write(path: Path, content: str, encoding: str = "utf-8") -> None:
+            if path.parent.name == "beta":
+                raise OSError("disk full on beta")
+            if path.parent.name == "alpha":
+                calls["alpha"] += 1
+                if calls["alpha"] == 2:
+                    raise OSError("rollback failure on alpha")
+            real_atomic_write(path, content, encoding=encoding)
+
+        stderr_buf = io.StringIO()
+        with (
+            patch("aikito.add._atomic_write_text", side_effect=flaky_write),
+            patch("sys.stderr", stderr_buf),
+            patch("sys.stdout", io.StringIO()),
+        ):
+            ok = add_skill(
+                aikito_dir=self.aikito_dir,
+                home=self.home,
+                name="rollback-test",
+                projects=["alpha", "beta"],
+            )
+        self.assertFalse(ok)
+        self.assertIn(
+            "Failed to rollback configuration for project 'alpha'",
+            stderr_buf.getvalue(),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

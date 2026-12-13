@@ -3,16 +3,14 @@
 from __future__ import annotations
 
 import json
-import re
 import tomllib
-from bisect import bisect_left
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from .compat import _atomic_write_text, safe_relative_path
-from .toml_edit import table_headers
+from .toml_edit import find_key_span, find_table_span, table_headers
 
 DEFAULT_PROJECT_SYNC_MODE = "link"
 
@@ -133,35 +131,24 @@ def add_candidate_path_to_content(
         ):
             return None
 
-    lines = content.splitlines()
-
-    first_section_idx = len(lines)
-    paths_section_header_idx: int | None = None
-    paths_section_end_idx = len(lines)
-
-    headers = table_headers(content)
-    if headers:
-        # splitlines() also breaks on \x0c / \u2028 etc.; align header offsets
-        # with the same line model used for insertion below.
-        line_starts = []
-        acc = 0
-        for part in content.splitlines(keepends=True):
-            line_starts.append(acc)
-            acc += len(part)
-        first_section_idx = bisect_left(line_starts, headers[0].header_start)
-        for hdr in headers:
-            if hdr.path == ("paths",) and not hdr.is_array:
-                paths_section_header_idx = bisect_left(line_starts, hdr.header_start)
-                paths_section_end_idx = (
-                    len(lines)
-                    if hdr.end == len(content)
-                    else bisect_left(line_starts, hdr.end)
-                )
-                break
-
     new_path_repr = json.dumps(new_raw_path)
+    nl = "\r\n" if "\r\n" in content else "\n"
+    headers = table_headers(content)
+    first_table_start = headers[0].header_start if headers else len(content)
+    paths_table = find_table_span(content, ("paths",))
+    if paths_table is not None and paths_table.is_array:
+        raise ValueError("Cannot add candidate path to array table [[paths]]")
 
-    if paths_section_header_idx is not None:
+    def _insert_before(offset: int, snippet: str) -> str:
+        prefix = content[:offset]
+        suffix = content[offset:]
+        if prefix and not prefix.endswith("\n"):
+            prefix += nl
+        if suffix and not snippet.endswith("\n"):
+            snippet += nl
+        return prefix + snippet + suffix
+
+    if paths_table is not None:
         existing_keys = (
             set(data["paths"].keys()) if isinstance(data.get("paths"), dict) else set()
         )
@@ -169,7 +156,17 @@ def add_candidate_path_to_content(
         while f"path_{idx}" in existing_keys:
             idx += 1
         new_key = f"path_{idx}"
-        lines.insert(paths_section_end_idx, f"{new_key} = {new_path_repr}")
+        prefix = content[: paths_table.end]
+        suffix = content[paths_table.end :]
+        if suffix:
+            trimmed_prefix = prefix.rstrip("\r\n")
+            trailing_ws = prefix[len(trimmed_prefix) :]
+            new_content = (
+                f"{trimmed_prefix}{nl}{new_key} = {new_path_repr}{trailing_ws}{suffix}"
+            )
+        else:
+            sep = "" if not prefix or prefix.endswith("\n") else nl
+            new_content = f"{prefix}{sep}{new_key} = {new_path_repr}{nl}"
 
     elif isinstance(data.get("paths"), dict):
         existing_keys = set(data["paths"].keys())
@@ -178,76 +175,91 @@ def add_candidate_path_to_content(
             idx += 1
         new_key = f"path_{idx}"
 
-        replaced = False
-        for i in range(first_section_idx):
-            if re.match(r"^\s*paths\s*=\s*\{", lines[i]):
-                if "}" in lines[i]:
-                    r_idx = lines[i].rindex("}")
-                    before = lines[i][:r_idx].rstrip()
-                    after = lines[i][r_idx:]
-                    sep = ", " if before and not before.endswith("{") else " "
-                    lines[i] = (
-                        f"{before}{sep}{new_key} = {new_path_repr} {after.lstrip()}"
-                    )
-                    replaced = True
-                    break
+        span = find_key_span(content, (), "paths")
+        if span is not None and content[span.value_start : span.value_end].startswith(
+            "{"
+        ):
+            raw_val = content[span.value_start : span.value_end]
+            inner = raw_val[1:-1]
+            if "\n" not in raw_val:
+                inner_stripped = inner.strip()
+                if inner_stripped:
+                    replacement = f"{{ {inner_stripped}, {new_key} = {new_path_repr} }}"
                 else:
-                    for j in range(i + 1, first_section_idx):
-                        if "}" in lines[j]:
-                            lines.insert(j, f"    {new_key} = {new_path_repr},")
-                            replaced = True
-                            break
-                    if replaced:
-                        break
-        if not replaced:
-            lines.insert(first_section_idx, f"[paths]\n{new_key} = {new_path_repr}\n")
+                    replacement = f"{{ {new_key} = {new_path_repr} }}"
+            else:
+                close_line_start = raw_val.rfind("\n") + 1
+                replacement = (
+                    raw_val[:close_line_start]
+                    + f"    {new_key} = {new_path_repr},{nl}"
+                    + raw_val[close_line_start:]
+                )
+            new_content = (
+                content[: span.value_start] + replacement + content[span.value_end :]
+            )
+        else:
+            new_content = _insert_before(
+                first_table_start, f"[paths]{nl}{new_key} = {new_path_repr}{nl}"
+            )
 
     elif isinstance(data.get("paths"), list):
-        replaced = False
-        for i in range(first_section_idx):
-            if re.match(r"^\s*paths\s*=\s*\[", lines[i]):
-                if "]" in lines[i]:
-                    r_idx = lines[i].rindex("]")
-                    before = lines[i][:r_idx].rstrip()
-                    after = lines[i][r_idx:]
-                    sep = ", " if before and not before.endswith("[") else " "
-                    lines[i] = f"{before}{sep}{new_path_repr}{after}"
-                    replaced = True
+        span = find_key_span(content, (), "paths")
+        if span is not None and content[span.value_start : span.value_end].startswith(
+            "["
+        ):
+            raw_val = content[span.value_start : span.value_end]
+            if "\n" not in raw_val:
+                before = raw_val[:-1].rstrip()
+                sep = ", " if before and not before.endswith("[") else " "
+                replacement = f"{before}{sep}{new_path_repr}]"
+            else:
+                close_line_start = raw_val.rfind("\n") + 1
+                body = raw_val[:close_line_start]
+                tail = raw_val[close_line_start:]
+                # Ensure the preceding array element has a trailing comma if needed.
+                body_lines = body.splitlines(keepends=True)
+                for idx in range(len(body_lines) - 1, -1, -1):
+                    line_no_nl = body_lines[idx].rstrip("\r\n")
+                    code_part = line_no_nl.split("#", 1)[0].rstrip()
+                    if not code_part:
+                        continue
+                    if not code_part.endswith(("[", ",")):
+                        comment_part = line_no_nl[len(code_part) :]
+                        line_nl = body_lines[idx][len(line_no_nl) :]
+                        body_lines[idx] = f"{code_part},{comment_part}{line_nl}"
                     break
-                else:
-                    for j in range(i + 1, len(lines)):
-                        if "]" in lines[j]:
-                            lines.insert(j, f"    {new_path_repr},")
-                            replaced = True
-                            break
-                    if replaced:
-                        break
-        if not replaced:
-            lines.insert(first_section_idx, f"paths = [{new_path_repr}]")
+                replacement = "".join(body_lines) + f"    {new_path_repr},{nl}" + tail
+            new_content = (
+                content[: span.value_start] + replacement + content[span.value_end :]
+            )
+        else:
+            new_content = _insert_before(
+                first_table_start, f"paths = [{new_path_repr}]{nl}"
+            )
 
-    elif "path" in data and any(
-        re.match(r"^\s*path\s*=", lines[i]) for i in range(first_section_idx)
+    elif (
+        "path" in data and (path_span := find_key_span(content, (), "path")) is not None
     ):
-        for i in range(first_section_idx):
-            if re.match(r"^\s*path\s*=", lines[i]):
-                old_val = data["path"]
-                if isinstance(old_val, list):
-                    items = [json.dumps(p) for p in old_val] + [new_path_repr]
-                else:
-                    items = [json.dumps(old_val), new_path_repr]
-                lines[i] = (
-                    "paths = [\n" + "".join(f"    {item},\n" for item in items) + "]"
-                )
-                break
+        old_val = data["path"]
+        if isinstance(old_val, list):
+            items = [json.dumps(p) for p in old_val] + [new_path_repr]
+        else:
+            items = [json.dumps(old_val), new_path_repr]
+        replacement = (
+            f"paths = [{nl}" + "".join(f"    {item},{nl}" for item in items) + "]"
+        )
+        new_content = (
+            content[: path_span.line_start]
+            + replacement
+            + content[path_span.value_end :]
+        )
 
     else:
-        entry = f"paths = [\n    {new_path_repr},\n]\n"
-        if first_section_idx < len(lines):
-            lines.insert(first_section_idx, entry)
-        else:
-            lines.append(entry)
+        entry = f"paths = [{nl}    {new_path_repr},{nl}]{nl}"
+        new_content = _insert_before(first_table_start, entry)
 
-    new_content = "\n".join(lines).strip() + "\n"
+    if not new_content.endswith("\n"):
+        new_content += nl
 
     try:
         verified_data = tomllib.loads(new_content)

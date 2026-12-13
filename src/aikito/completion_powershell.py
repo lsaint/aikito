@@ -81,16 +81,20 @@ $script:AikitoCompleterBlock = {{
         }}
     }}
 
-    function Invoke-Candidates([string]$category) {{
+    function Invoke-Candidates([string]$category, [string]$query = '') {{
         try {{
             $caller = if ($tokens.Count -gt 0 -and (Test-Path $tokens[0])) {{ $tokens[0] }} else {{ 'aikito' }}
+            $candArgs = @('completion', 'candidates', $category)
+            if ($query) {{
+                $candArgs += $query
+            }}
             $raw = if ($caller -like "*.ps1") {{
                 $ps = if (Get-Command pwsh -ErrorAction SilentlyContinue) {{ 'pwsh' }} else {{ 'powershell' }}
-                & $ps -NoProfile -File $caller completion candidates $category 2>$null
+                & $ps -NoProfile -File $caller @candArgs 2>$null
             }} elseif ($caller -like "*.cmd" -or $caller -like "*.bat") {{
-                & cmd /c $caller completion candidates $category 2>$null
+                & cmd /c $caller @candArgs 2>$null
             }} else {{
-                & $caller completion candidates $category 2>$null
+                & $caller @candArgs 2>$null
             }}
             if ($raw) {{
                 $lines = $raw -split "`r?`n" | Where-Object {{ $_ -ne '' }}
@@ -124,7 +128,7 @@ $script:AikitoCompleterBlock = {{
                 foreach ($s in $cmdSubs.$cmd) {{ Add-Candidate $s "Subcommand: $s" }}
             }}
             if ($cmd -in @('adopt', 'init')) {{
-                Invoke-Candidates 'paths'
+                Invoke-Candidates 'paths' $wordToComplete
             }}
         }}
         return $results
@@ -189,18 +193,18 @@ $script:AikitoCompleterBlock = {{
                     Add-Candidate '.' 'Current directory project'
                     Invoke-Candidates 'projects'
                 }} elseif ($argIndex -eq 4) {{
-                    Invoke-Candidates 'paths'
+                    Invoke-Candidates 'paths' $wordToComplete
                 }}
                 break
             }}
             '^init project$' {{
                 if ($argIndex -eq 4) {{
-                    Invoke-Candidates 'paths'
+                    Invoke-Candidates 'paths' $wordToComplete
                 }}
                 break
             }}
             '^init workspace$' {{
-                Invoke-Candidates 'paths'
+                Invoke-Candidates 'paths' $wordToComplete
                 break
             }}
             '^completion candidates$' {{

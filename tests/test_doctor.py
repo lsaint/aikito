@@ -219,6 +219,15 @@ class RenderDoctorReportTest(unittest.TestCase):
         self.assertIn("│", rendered)
         self.assertIn("✓", rendered)
 
+    def test_use_unicode_follows_is_tty_when_unspecified(self) -> None:
+        report = self._make_report()
+        rendered = render_doctor_report(report, is_tty=False, no_color=True)
+        self.assertIn("[OK]", rendered)
+        self.assertIn("[FAIL]", rendered)
+        self.assertIn("[WARN]", rendered)
+        self.assertNotIn("╭", rendered)
+        self.assertNotIn("✓", rendered)
+
     def test_fail_count(self) -> None:
         report = self._make_report()
         self.assertEqual(report.fail_count, 1)
@@ -2050,6 +2059,27 @@ class DoctorOverlayGuidanceTest(unittest.TestCase):
             and "overlay instruction guidance block is active" in f.message
         ]
         self.assertEqual(len(ok_findings), 1)
+
+    def test_doctor_memory_wikilink_strips_heading_anchor(self) -> None:
+        from aikito.doctor import check_memory_integrity
+
+        notes_dir = self.workspace / "memory" / "notes"
+        notes_dir.mkdir(parents=True, exist_ok=True)
+        (notes_dir / "target-note.md").write_text(
+            "# Target\n## Details\n", encoding="utf-8"
+        )
+        (notes_dir / "source-note.md").write_text(
+            "See [[target-note#Details]] and [[global/target-note#Details|alias]].\n",
+            encoding="utf-8",
+        )
+
+        section = check_memory_integrity(self.workspace, self.home)
+        link_fails = [
+            f
+            for f in section.findings
+            if f.status == "FAIL" and "links to" in f.message
+        ]
+        self.assertEqual(link_fails, [])
 
 
 if __name__ == "__main__":

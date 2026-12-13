@@ -153,7 +153,7 @@ def _adopt_field(text: str, sections: list[str], key: str, value: object) -> str
     table_path = tuple(sections)
     span = find_table_span(text, table_path)
     if span is None:
-        header = f"[{'.'.join(sections)}]"
+        header = f"[{'.'.join(format_toml_key(part) for part in sections)}]"
         return text.rstrip("\n") + f"\n\n{header}\n{rendered}\n"
     if span.is_array:
         raise ValueError(f"Cannot set field in array table: [{'.'.join(sections)}]")

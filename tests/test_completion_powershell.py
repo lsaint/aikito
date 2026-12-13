@@ -58,6 +58,15 @@ class AikitoCompletionPowerShellTest(unittest.TestCase):
         )
         self.assertIn("$PROFILE", script)
 
+    def test_powershell_forwards_word_to_complete_for_paths(self) -> None:
+        script = generate_powershell()
+        self.assertIn(
+            "function Invoke-Candidates([string]$category, [string]$query = '')", script
+        )
+        self.assertIn("$candArgs += $query", script)
+        self.assertEqual(script.count("Invoke-Candidates 'paths' $wordToComplete"), 4)
+        self.assertNotIn("Invoke-Candidates 'paths'\n", script)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -55,14 +55,6 @@ _AUTH_FIELDS = (
     "nonce",
     "expires_at",
 )
-_CONTEXT_FIELDS = _AUTH_FIELDS + (
-    "algorithm",
-    "key_version",
-    "collection_tag",
-    "parent_project_id",
-    "reference_bindings",
-    "recipient_public_key_sha256",
-)
 
 
 class ScopedExportInvalid(EncryptedRemoteError):
@@ -499,7 +491,3 @@ def export_bound_scoped_keys(
         **documents,
     )
     _publish(output, encoded)
-
-
-def export_bound_scoped_read(workspace, home, **kwargs):
-    return export_bound_scoped_keys(workspace, home, permission="read", **kwargs)

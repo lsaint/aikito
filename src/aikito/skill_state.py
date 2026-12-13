@@ -276,6 +276,25 @@ def load_project_skill_state(
     return doc, None
 
 
+def _write_state_json_atomic(state_file: Path, content: str, prefix: str) -> None:
+    """Atomically write a JSON state file with owner-only permissions."""
+    tmp_fd, tmp_path_str = tempfile.mkstemp(
+        prefix=prefix, suffix=".tmp", dir=state_file.parent
+    )
+    tmp_path = Path(tmp_path_str)
+    try:
+        with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
+            f.write(content)
+            f.flush()
+            os.fsync(f.fileno())
+        secure_file_permissions(tmp_path)
+        os.replace(tmp_path, state_file)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+
+
 def save_project_skill_state(
     home: Path,
     doc: ProjectSkillStateDocument,
@@ -318,18 +337,9 @@ def save_project_skill_state(
     doc.revision += 1
     content = json.dumps(doc.to_dict(), indent=2, sort_keys=True)
 
-    tmp_fd, tmp_path_str = tempfile.mkstemp(
-        prefix=f".{binding_hash}.", suffix=".tmp", dir=state_dir
-    )
-    tmp_path = Path(tmp_path_str)
     try:
-        with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
-            f.write(content)
-        secure_file_permissions(tmp_path)
-        os.replace(tmp_path, state_file)
+        _write_state_json_atomic(state_file, content, prefix=f".{binding_hash}.")
     except Exception as exc:
-        if tmp_path.exists():
-            tmp_path.unlink()
         return False, f"Failed to atomically write state file {state_file}: {exc}"
 
     return True, None
@@ -1062,8 +1072,9 @@ def run_recovery_pass(
                             continue
                         if curr_data in post_docs:
                             content = json.dumps(pre_doc_dict, indent=2, sort_keys=True)
-                            st_file.write_text(content, encoding="utf-8")
-                            secure_file_permissions(st_file)
+                            _write_state_json_atomic(
+                                st_file, content, prefix=f".{b_hash}."
+                            )
                         else:
                             return (
                                 False,

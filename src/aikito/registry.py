@@ -119,8 +119,3 @@ def _agent_template_fragment(template: str, agent_name: str) -> str:
     next_agent = re.search(r"(?m)^\[agents\.[^.\]]+\]\s*$", template[start.end() :])
     end = start.end() + next_agent.start() if next_agent else len(template)
     return template[start.start() : end].strip() + "\n"
-
-
-def remove_agent_section(registry_path: Path, agent_name: str) -> None:
-    """Remove one Agent file from the canonical registry directory."""
-    (registry_path / f"{agent_name}.toml").unlink(missing_ok=True)

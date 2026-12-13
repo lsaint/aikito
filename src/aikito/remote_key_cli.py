@@ -42,6 +42,10 @@ from .workspace.encrypted_remote import (
 )
 
 
+class _RemoteKeyUsageError(ValueError):
+    """User-safe validation error raised directly by remote key CLI argument checks."""
+
+
 def cmd_remote_key(args: argparse.Namespace) -> None:
     try:
         home = Path.home()
@@ -82,14 +86,14 @@ def cmd_remote_key(args: argparse.Namespace) -> None:
             print(store.path(args.vault_id) if args.vault_id else store.root)
             return
         if workspace is None or not is_recognized_workspace(workspace):
-            raise ValueError(
+            raise _RemoteKeyUsageError(
                 "Recovery requires --workspace pointing to an initialized workspace."
             )
         require_encrypted_support()
         if args.key_action == "storage":
             binding = load_remote_binding(workspace)
             if binding is None:
-                raise ValueError("Storage requires an existing binding.")
+                raise _RemoteKeyUsageError("Storage requires an existing binding.")
             with WorkspaceWriterLock(home):
                 reader = BoundRemoteReader(
                     _open_remote(binding.endpoint, binding.auth, None, home=home),
@@ -117,12 +121,12 @@ def cmd_remote_key(args: argparse.Namespace) -> None:
             descriptor = args.recovery_output_fd
             if descriptor is None:
                 if not sys.stdout.isatty():
-                    raise ValueError(
+                    raise _RemoteKeyUsageError(
                         "Recovery output requires a secure terminal or explicit descriptor."
                     )
                 descriptor = sys.stdout.fileno()
             if descriptor < 0:
-                raise ValueError("Invalid recovery output descriptor.")
+                raise _RemoteKeyUsageError("Invalid recovery output descriptor.")
 
             def deliver(code):
                 with os.fdopen(os.dup(descriptor), "wb") as output:
@@ -150,34 +154,36 @@ def cmd_remote_key(args: argparse.Namespace) -> None:
             raw = _open_remote(joining, auth, None, home=home)
             snapshot = raw.read()
             if sync_id is not None and snapshot.sync_id != sync_id:
-                raise ValueError("Unexpected remote identity")
+                raise _RemoteKeyUsageError("Unexpected remote identity")
             sync_id = snapshot.sync_id
             descriptor = snapshot.resources.get(FORMAT_RESOURCE_ID)
             if descriptor is None or descriptor.size > len(
                 encode_payload(FilePayload(bytes(MAX_METADATA_BYTES)))
             ):
-                raise ValueError("Invalid recovery header")
+                raise _RemoteKeyUsageError("Invalid recovery header")
             reader = BoundRemoteReader(raw, sync_id)
             encoded = _fetch(reader, snapshot, (FORMAT_RESOURCE_ID,))[
                 FORMAT_RESOURCE_ID
             ].data
             if metadata_resource(encoded)[0] != descriptor:
-                raise ValueError("Invalid recovery descriptor")
+                raise _RemoteKeyUsageError("Invalid recovery descriptor")
             new_binding = RemoteBinding(1, joining, sync_id, auth)
         else:
             if sync_id is None:
-                raise ValueError("Local recovery requires --sync-id")
+                raise _RemoteKeyUsageError("Local recovery requires --sync-id")
             with Path(args.header).open("rb") as stream:
                 encoded = stream.read(MAX_METADATA_BYTES + 1)
         if args.recovery_fd is not None:
             if args.recovery_fd < 0:
-                raise ValueError("Recovery input requires a valid file descriptor.")
+                raise _RemoteKeyUsageError(
+                    "Recovery input requires a valid file descriptor."
+                )
             with os.fdopen(os.dup(args.recovery_fd), "rb") as stream:
                 text = stream.read(128).decode("ascii")
         else:
             if not sys.stdin.isatty():
-                raise ValueError(
-                    "Use a secure terminal or --recovery-fd for recovery input."
+                raise _RemoteKeyUsageError(
+                    "Recovery input is unavailable without a secure terminal or --recovery-fd."
                 )
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
@@ -194,11 +200,13 @@ def cmd_remote_key(args: argparse.Namespace) -> None:
             with WorkspaceWriterLock(home):
                 existing = load_remote_binding(workspace)
                 if existing is not None and existing != new_binding:
-                    raise ValueError("An unrelated remote binding already exists")
+                    raise _RemoteKeyUsageError(
+                        "An unrelated remote binding already exists"
+                    )
                 if existing is None:
                     save_remote_binding(workspace, new_binding, home=home)
         print("[SUCCESS] Device key recovered. Remote synchronization was not changed.")
-    except (RecipientKeyError, ExportSubmissionError) as exc:
+    except (RecipientKeyError, ExportSubmissionError, _RemoteKeyUsageError) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         raise SystemExit(1) from None
     except (EncryptedRemoteError, EncryptedStoreUnsupported) as exc:

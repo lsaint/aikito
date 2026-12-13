@@ -30,10 +30,14 @@ from .diagnostics import Finding, FindingAction
 from .frontmatter import _parse_markdown_frontmatter
 from .mcp.adapters import MCP_ADAPTERS, MCPAdapter
 from .mcp.model import MCPConfigError
-from .mcp.redact import _environment_reference, is_credential_header
+from .mcp.redact import (
+    _environment_reference,
+    sanitize_mcp_headers,
+    sanitize_mcp_url,
+)
 from .render import render_finding_lines
 from .subagent_adapters import SUBAGENT_ADAPTERS
-from .toml_edit import format_toml_value
+from .toml_edit import format_toml_key, format_toml_value
 from .templating import (
     load_default_memory_instruction,
     load_global_agents_template,
@@ -202,6 +206,7 @@ def render_mcp_server_file(
     if "overrides" in cfg and isinstance(cfg["overrides"], dict):
         for ag, ag_override in sorted(cfg["overrides"].items()):
             if isinstance(ag_override, dict):
+                ag_key = format_toml_key(str(ag))
                 scalar_fields = {
                     k: v for k, v in ag_override.items() if not isinstance(v, dict)
                 }
@@ -209,13 +214,17 @@ def render_mcp_server_file(
                     k: v for k, v in ag_override.items() if isinstance(v, dict)
                 }
                 if scalar_fields:
-                    lines.append(f"\n[overrides.{ag}]")
+                    lines.append(f"\n[overrides.{ag_key}]")
                     for ok, ov in sorted(scalar_fields.items()):
-                        lines.append(f"{ok} = {format_toml_value(ov)}")
+                        lines.append(
+                            f"{format_toml_key(str(ok))} = {format_toml_value(ov)}"
+                        )
                 for nk, nv in sorted(nested_tables.items()):
-                    lines.append(f"\n[overrides.{ag}.{nk}]")
+                    lines.append(f"\n[overrides.{ag_key}.{format_toml_key(str(nk))}]")
                     for nok, nov in sorted(nv.items()):
-                        lines.append(f"{nok} = {format_toml_value(nov)}")
+                        lines.append(
+                            f"{format_toml_key(str(nok))} = {format_toml_value(nov)}"
+                        )
 
     srv_block = "\n".join(lines) + "\n"
 
@@ -611,18 +620,7 @@ def _sanitize_mcp_env(
 
 
 def _sanitize_mcp_headers(headers: Dict[str, Any], server_name: str) -> Dict[str, str]:
-    sanitized = {}
-    safe_server_name = "".join(
-        char if char.isalnum() else "_" for char in server_name.upper()
-    )
-    for key, value in headers.items():
-        value_text = str(value)
-        is_reference = "${" in value_text or value_text.startswith("$")
-        is_sensitive = is_credential_header(key)
-        if is_sensitive and not is_reference:
-            safe_key = "".join(char if char.isalnum() else "_" for char in key.upper())
-            value_text = f"${{AIKITO_{safe_server_name}_{safe_key}}}"
-        sanitized[key] = value_text
+    sanitized, _warnings = sanitize_mcp_headers(headers, server_name)
     return sanitized
 
 
@@ -757,10 +755,21 @@ def scan_mcp_servers(
 
     def _sanitize(name: str, config: Dict[str, Any]) -> Dict[str, Any]:
         config = dict(config)
+        for url_key in ("url", "serverUrl"):
+            if isinstance(config.get(url_key), str) and config[url_key].strip():
+                sanitized_url, url_warnings = sanitize_mcp_url(config[url_key], name)
+                config[url_key] = sanitized_url
+                for w in url_warnings:
+                    print(w, file=sys.stderr)
         if isinstance(config.get("env"), dict):
             config["env"], _ = _sanitize_mcp_env(config["env"])
         if isinstance(config.get("headers"), dict):
-            config["headers"] = _sanitize_mcp_headers(config["headers"], name)
+            sanitized_headers, header_warnings = sanitize_mcp_headers(
+                config["headers"], name
+            )
+            config["headers"] = sanitized_headers
+            for w in header_warnings:
+                print(w, file=sys.stderr)
         if isinstance(config.get("oauth"), dict):
             sanitized_oauth, oauth_warnings = _sanitize_mcp_oauth(config["oauth"], name)
             config["oauth"] = sanitized_oauth

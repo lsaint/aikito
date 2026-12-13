@@ -412,8 +412,6 @@ def validate_memory_canonical_source(
 
     return True, None
 
-    return True, None
-
 
 def validate_memory_reference(
     ref: str,

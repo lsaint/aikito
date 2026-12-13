@@ -7,7 +7,6 @@ enforces validation, source-root protection, and file placement. See
 ``templating`` for template loading and per-agent filtering.
 """
 
-import json
 import shutil
 import subprocess
 import sys
@@ -17,6 +16,7 @@ from typing import Optional
 
 from .bundled_skills import BundledSkillRefreshError, refresh_bundled_skills
 from .compat import safe_relative_path
+from .toml_edit import format_toml_value
 from .naming import (
     WORKSPACE_DIRECTORY_MARKERS as WORKSPACE_DIRECTORY_MARKERS,
     WORKSPACE_FILE_MARKERS as WORKSPACE_FILE_MARKERS,
@@ -267,15 +267,15 @@ def init_project(
     config_path = project_dir / "agent.toml"
     if not config_path.exists():
         display_path = _display_path(project_path, home)
-        config_lines = [f'name = "{resolved_name}"']
+        config_lines = [f"name = {format_toml_value(resolved_name)}"]
         if description and description.strip():
             config_lines.append(
-                f"description = {json.dumps(description.strip(), ensure_ascii=False)}"
+                f"description = {format_toml_value(description.strip())}"
             )
         config_lines.extend(
             [
-                f'path = "{display_path}"',
-                f'sync_mode = "{DEFAULT_PROJECT_SYNC_MODE}"',
+                f"path = {format_toml_value(display_path)}",
+                f"sync_mode = {format_toml_value(DEFAULT_PROJECT_SYNC_MODE)}",
                 "skills = []",
             ]
         )

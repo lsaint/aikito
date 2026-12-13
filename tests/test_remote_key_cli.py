@@ -1,6 +1,7 @@
 """Recovery input is descriptor-only and never printed or implicitly echoed."""
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -119,3 +120,40 @@ def test_removed_plaintext_migration_and_duplicate_sync_commands(action):
         build_parser().parse_args(
             ["remote", "key", action, "--workspace", "workspace", "--apply"]
         )
+
+
+def test_usage_errors_surface_actionable_message(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr("aikito.remote_key_cli.Path.home", lambda: tmp_path / "home")
+    args = SimpleNamespace(
+        key_action="recover",
+        workspace=str(tmp_path / "missing-workspace"),
+        header=str(tmp_path / "header.json"),
+        sync_id="1" * 32,
+        recovery_fd=None,
+    )
+    with pytest.raises(SystemExit):
+        cmd_remote_key(args)
+    assert (
+        "Recovery requires --workspace pointing to an initialized workspace."
+        in capsys.readouterr().err
+    )
+
+
+def test_storage_without_binding_surfaces_specific_message(
+    recovery, monkeypatch, capsys
+):
+    args, _store = recovery
+    args.key_action = "storage"
+    args.backend = "file"
+    monkeypatch.setattr("aikito.remote_key_cli.load_remote_binding", lambda _ws: None)
+    with pytest.raises(SystemExit):
+        cmd_remote_key(args)
+    assert "Storage requires an existing binding." in capsys.readouterr().err
+
+
+def test_unexpected_os_error_stays_sanitized(recovery, monkeypatch, capsys):
+    args, _store = recovery
+    args.header = str(Path(args.header).parent / "does-not-exist.json")
+    with pytest.raises(SystemExit):
+        cmd_remote_key(args)
+    assert "Recovery input or device storage is unavailable." in capsys.readouterr().err

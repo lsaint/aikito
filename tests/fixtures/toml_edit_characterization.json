@@ -36,8 +36,8 @@
     "candidate-path/no-paths-root": {
       "ok": "name = \"p\"\npaths = [\n    \"/b\",\n]\n"
     },
-    "candidate-path/unicode-line-sep-fail-closed": {
-      "error": "ValueError"
+    "candidate-path/unicode-line-sep-preserved": {
+      "ok": "name = \"a\u2028b\"\n[paths]\npath_1 = \"/a\"\npath_2 = \"/b\"\n[other]\nx = 1\n"
     },
     "mcp-remove/preserve-multiline-string": {
       "ok": "[keep]\ns = \"\"\"a\n\n\n\nb\"\"\"\n"

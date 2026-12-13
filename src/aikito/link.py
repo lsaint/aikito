@@ -976,14 +976,6 @@ def apply_link_operation(
                     applied=False,
                     error_message=f"Preflight failed: expected target to be a regular file: {target} (stale plan)",
                 )
-            if dry_run:
-                if op.target_kind == "instruction_link":
-                    print(
-                        f"[DRY RUN LINK] {op.resource_name} instructions: {target} -> {canonical}"
-                    )
-                else:
-                    print(f"[DRY RUN LINK] {canonical} -> {target}")
-                return LinkExecutionResult(operation=op, success=True, applied=False)
 
             user_home = home if home is not None else Path.home()
             timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
