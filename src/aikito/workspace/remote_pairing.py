@@ -8,17 +8,16 @@ of service origin are rejected before anything is persisted.
 from __future__ import annotations
 
 import hashlib
-import http.client
 import json
 import re
 import secrets
 import socket
-import ssl
 import time
 import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .http_transport import STORE_REMOTE_PATH_RE, https_request
 from .recipient_keys import RecipientKeyError, fetch_recipient
 from .remote_access import RemoteBindingError
 from .remote_credentials import save_credential
@@ -48,37 +47,27 @@ def _service_origin(service: str) -> str:
 
 
 def _request(origin: str, path: str, body: dict) -> tuple[int, dict]:
-    parsed = urlsplit(origin)
-    connection = http.client.HTTPSConnection(
-        parsed.hostname,
-        parsed.port or 443,
-        timeout=10,
-        context=ssl.create_default_context(),
-    )
     try:
-        connection.request(
+        status, value = https_request(
+            origin,
             "POST",
             path,
-            json.dumps(body).encode(),
-            {
+            timeout=10,
+            body=json.dumps(body).encode(),
+            headers={
                 "Content-Type": "application/json",
                 "Connection": "close",
             },
+            expected_statuses=(200, 201, 202),
+            max_bytes=8192,
         )
-        with connection.getresponse() as response:
-            raw = response.read(8193)
-            if len(raw) > 8192 or response.status not in (200, 201, 202):
-                raise ValueError()
-            value = json.loads(raw)
-            if type(value) is not dict:
-                raise ValueError()
-            return response.status, value
+        if type(value) is not dict:
+            raise ValueError()
+        return status, value
     except Exception:
         raise RemoteBindingError(
             "Device connection failed. Check the service and run bind again."
         ) from None
-    finally:
-        connection.close()
 
 
 def _device_name() -> str:
@@ -134,7 +123,7 @@ def pair_device(service: str, *, home: Path, workspace: Path) -> tuple[str, str]
             status != 200
             or type(endpoint) is not str
             or re.fullmatch(
-                re.escape(origin) + r"/v1/stores/[a-z0-9][a-z0-9_-]{0,62}/remote",
+                re.escape(origin) + STORE_REMOTE_PATH_RE.pattern,
                 endpoint,
             )
             is None

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import json
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -28,6 +27,7 @@ from .remote_store import (
     StoreError,
 )
 from .remote_wire import (
+    _canonical as _wire_canonical,
     decode_base64,
     decode_commit_request,
     decode_state_json,
@@ -58,16 +58,8 @@ class PendingCommitError(WorkspaceCoreError):
 
 def _canonical(value: dict) -> str:
     try:
-        text = json.dumps(
-            value,
-            sort_keys=True,
-            ensure_ascii=False,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
-        text.encode("utf-8")
-        return text
-    except (ValueError, TypeError, RecursionError) as exc:
+        return _wire_canonical(value).decode("utf-8")
+    except InvalidContent as exc:
         raise PendingCommitError("Invalid pending envelope encoding") from exc
 
 

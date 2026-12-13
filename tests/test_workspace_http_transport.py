@@ -15,7 +15,12 @@ from workspace_memory_remote import InMemoryRemote
 
 from aikito.workspace import remote_limits
 from aikito.workspace.remote_access import RemoteAccessDenied
-from aikito.workspace.http_transport import HTTPTransport
+from aikito.workspace.http_transport import (
+    HTTPTransport,
+    https_request,
+    parse_https_store_remote,
+    read_bounded_response,
+)
 from aikito.workspace.remote_protocol import encode_read_request
 from aikito.workspace.remote_store import CommitOutcomeUnknown, StoreUnavailable
 from aikito.workspace.remote_transport import TransportNotDelivered, TransportRejected
@@ -297,3 +302,108 @@ def test_send_error_after_connect_is_not_non_delivery(server, monkeypatch):
     monkeypatch.setattr(http.client.HTTPConnection, "request", fail)
     with pytest.raises(ConnectionRefusedError):
         HTTPTransport(server.url).exchange(b"request")
+
+
+def test_parse_https_store_remote_validates_scheme_query_and_path():
+    endpoint, store_id = parse_https_store_remote(
+        "https://store.example/v1/stores/alpha-1/remote"
+    )
+    assert endpoint.netloc == "store.example"
+    assert store_id == "alpha-1"
+
+    for bad in (
+        "http://store.example/v1/stores/alpha/remote",
+        "https://store.example/v1/stores/alpha/remote?",
+        "https://store.example/v1/stores/alpha/remote?k=v",
+        "https://store.example/v1/stores/alpha/other",
+    ):
+        with pytest.raises(ValueError):
+            parse_https_store_remote(bad)
+
+
+def test_read_bounded_response_enforces_content_headers_and_single_read():
+    class FakeResponse(BytesIO):
+        def __init__(self, body: bytes, headers: list[tuple[str, str]]):
+            super().__init__(body)
+            self.status = 200
+            self.headers = Message()
+            for name, val in headers:
+                self.headers[name] = val
+
+    ok = FakeResponse(
+        b'{"ok":true}',
+        [("Content-Type", "application/json"), ("Content-Encoding", "identity")],
+    )
+    assert (
+        read_bounded_response(
+            ok,
+            max_bytes=64,
+            expected_content_type="application/json",
+            require_identity_encoding=True,
+            single_read=True,
+        )
+        == b'{"ok":true}'
+    )
+
+    bad_ct = FakeResponse(b"{}", [("Content-Type", "text/plain")])
+    with pytest.raises(ValueError, match="content type"):
+        read_bounded_response(
+            bad_ct, max_bytes=64, expected_content_type="application/json"
+        )
+
+    bad_enc = FakeResponse(
+        b"{}",
+        [("Content-Type", "application/json"), ("Content-Encoding", "gzip")],
+    )
+    with pytest.raises(ValueError, match="content encoding"):
+        read_bounded_response(
+            bad_enc,
+            max_bytes=64,
+            expected_content_type="application/json",
+            require_identity_encoding=True,
+        )
+
+    chunked_disallowed = FakeResponse(b"{}", [("Transfer-Encoding", "chunked")])
+    with pytest.raises(ValueError, match="transfer encoding"):
+        read_bounded_response(chunked_disallowed, max_bytes=64, allow_chunked=False)
+
+
+def test_https_request_closes_connection_on_status_mismatch(monkeypatch):
+    class FakeResponse:
+        status = 500
+        headers = Message()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+    closed = []
+
+    class FakeConnection:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def set_debuglevel(self, _level):
+            pass
+
+        def request(self, *_args, **_kwargs):
+            pass
+
+        def getresponse(self):
+            return FakeResponse()
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(http.client, "HTTPSConnection", FakeConnection)
+    with pytest.raises(ValueError, match="Unexpected HTTP status 500"):
+        https_request(
+            "https://store.example",
+            "GET",
+            "/v1/keys/recipient",
+            timeout=5,
+            max_bytes=64,
+        )
+    assert closed == [True]

@@ -9,17 +9,19 @@ from __future__ import annotations
 import http.client
 import json
 import re
-import ssl
 import time
 from pathlib import Path
 
-from .http_transport import validate_endpoint
+from .http_transport import (
+    open_https_connection,
+    parse_https_store_remote,
+    read_bounded_response,
+)
 from .remote_binding import load_remote_binding
 from .remote_credentials import resolve_credential
 from .remote_wire import decode_state_json
 
 _ACCOUNT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
-_STORE_PATH = re.compile(r"/v1/stores/([a-z0-9][a-z0-9_-]{0,62})/remote")
 _LIMIT = 4096
 
 
@@ -41,20 +43,12 @@ def _validate_challenge(raw, binding, expected_account, now):
             "expires_at",
         }:
             raise ValueError()
-        endpoint = validate_endpoint(binding.endpoint)
-        path = _STORE_PATH.fullmatch(endpoint.path)
-        if (
-            endpoint.scheme != "https"
-            or endpoint.query
-            or "?" in binding.endpoint
-            or path is None
-        ):
-            raise ValueError()
+        endpoint, store_id = parse_https_store_remote(binding.endpoint)
         if (
             type(value["version"]) is not int
             or value["version"] != 1
             or value["account_id"] != expected_account
-            or value["store_id"] != path[1]
+            or value["store_id"] != store_id
             or value["sync_id"] != binding.sync_id
             or type(value["challenge_id"]) is not str
             or re.fullmatch(r"[0-9a-f]{64}", value["challenge_id"]) is None
@@ -68,23 +62,13 @@ def _validate_challenge(raw, binding, expected_account, now):
 
 
 def _read_response(response):
-    lengths = response.headers.get_all("Content-Length", [])
-    transfers = response.headers.get_all("Transfer-Encoding", [])
-    if len(lengths) > 1 or (lengths and transfers):
-        raise ValueError()
-    declared = None
-    if lengths:
-        value = lengths[0]
-        if not value.isascii() or not value.isdecimal():
-            raise ValueError()
-        declared = int(value)
-        if declared > _LIMIT:
-            raise ValueError()
-    if transfers and (len(transfers) != 1 or transfers[0].lower() != "chunked"):
-        raise ValueError()
-    raw = response.read(_LIMIT + 1)
-    if len(raw) > _LIMIT or (declared is not None and len(raw) != declared):
-        raise ValueError()
+    raw = read_bounded_response(
+        response,
+        max_bytes=_LIMIT,
+        allow_chunked=True,
+        strip_header_tokens=False,
+        single_read=True,
+    )
     return decode_state_json(raw)
 
 
@@ -122,13 +106,11 @@ def claim_bound_store(
     connection = None
     attempted = False
     try:
-        connection = http.client.HTTPSConnection(
-            endpoint.hostname,
-            endpoint.port or 443,
+        connection = open_https_connection(
+            endpoint,
             timeout=10,
-            context=ssl.create_default_context(),
+            connection_cls=http.client.HTTPSConnection,
         )
-        connection.set_debuglevel(0)
         connection.connect()
         if time.time() >= value["expires_at"]:
             raise RemoteClaimError("claim_challenge_expired")

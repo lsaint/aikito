@@ -13,7 +13,6 @@ so the two version domains stay independent.
 from __future__ import annotations
 
 import base64
-import json
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -51,6 +50,8 @@ from .remote_store import (
 )
 from .remote_wire import (
     COMMIT_ENCODING_VERSION,
+    _canonical as _wire_canonical,
+    _descriptor,
     decode_base64,
     decode_receipt,
     decode_state_json,
@@ -158,14 +159,8 @@ class ProtocolResponse:
 
 def _canonical(body: object) -> bytes:
     try:
-        return json.dumps(
-            body,
-            sort_keys=True,
-            ensure_ascii=False,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
-    except (TypeError, ValueError, UnicodeError, RecursionError) as exc:
+        return _wire_canonical(body)
+    except InvalidContent as exc:
         raise ProtocolError("Invalid protocol encoding") from exc
 
 
@@ -247,16 +242,6 @@ def _check_protocol(raw: dict) -> None:
 # ---------------------------------------------------------------------------
 # Descriptor and snapshot codec
 # ---------------------------------------------------------------------------
-
-
-def _descriptor(descriptor: ResourceDescriptor) -> dict:
-    return {
-        "fingerprint": descriptor.fingerprint,
-        "content_hash": descriptor.content_hash,
-        "size": descriptor.size,
-        "references": list(descriptor.references),
-        "mode_fingerprint": descriptor.mode_fingerprint,
-    }
 
 
 def _decode_descriptor(raw: object) -> ResourceDescriptor | None:

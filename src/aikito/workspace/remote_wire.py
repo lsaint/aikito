@@ -32,7 +32,7 @@ COMMIT_ENCODING_VERSION = 1
 MAX_COMMIT_JSON_DEPTH = 64
 
 
-def _canonical(body: dict) -> bytes:
+def _canonical(body: object) -> bytes:
     try:
         return json.dumps(
             body,

@@ -7,9 +7,7 @@ explicitly accepted. This discovers a public key; it does not authorize access.
 from __future__ import annotations
 
 import hashlib
-import http.client
 import os
-import ssl
 import stat
 from pathlib import Path
 
@@ -23,7 +21,7 @@ from ..compat import (
     secure_file_permissions,
 )
 from ..writer_lock import WorkspaceWriterLock
-from .http_transport import validate_endpoint
+from .http_transport import https_request, validate_endpoint
 from .remote_wire import _canonical, decode_state_json
 from .scoped_export import _recipient, _publish
 
@@ -54,55 +52,27 @@ def canonical_origin(value):
 
 
 def _fetch(origin):
-    endpoint = validate_endpoint(origin)
-    connection = http.client.HTTPSConnection(
-        endpoint.hostname,
-        endpoint.port or 443,
+    _, (document, public) = https_request(
+        origin,
+        "GET",
+        RECIPIENT_PATH,
         timeout=10,
-        context=ssl.create_default_context(),
+        headers={
+            "Accept": "application/json",
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+        },
+        expected_statuses=(200,),
+        max_bytes=_LIMIT,
+        allow_chunked=False,
+        expected_content_type="application/json",
+        require_identity_encoding=True,
+        strip_header_tokens=False,
+        decode_fn=_recipient,
     )
-    connection.set_debuglevel(0)
-    try:
-        connection.request(
-            "GET",
-            RECIPIENT_PATH,
-            headers={
-                "Accept": "application/json",
-                "Accept-Encoding": "identity",
-                "Connection": "close",
-            },
-        )
-        with connection.getresponse() as response:
-            if response.status != 200:
-                raise ValueError()
-            lengths = response.headers.get_all("Content-Length", [])
-            transfers = response.headers.get_all("Transfer-Encoding", [])
-            content = response.headers.get_all("Content-Type", [])
-            encodings = response.headers.get_all("Content-Encoding", [])
-            if (
-                len(lengths) > 1
-                or transfers
-                or len(content) != 1
-                or content[0] != "application/json"
-                or (encodings and encodings != ["identity"])
-            ):
-                raise ValueError()
-            declared = None
-            if lengths:
-                if not lengths[0].isascii() or not lengths[0].isdecimal():
-                    raise ValueError()
-                declared = int(lengths[0])
-                if declared > _LIMIT:
-                    raise ValueError()
-            raw = response.read(_LIMIT + 1)
-            if len(raw) > _LIMIT or (declared is not None and len(raw) != declared):
-                raise ValueError()
-            document, public = _recipient(raw)
-            if public == bytes(32):
-                raise ValueError()
-            return document
-    finally:
-        connection.close()
+    if public == bytes(32):
+        raise ValueError()
+    return document
 
 
 def _safe(info):

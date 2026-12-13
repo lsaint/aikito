@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import hashlib
 import http.client
-import re
-import ssl
 import time
 from pathlib import Path
 
 from .encrypted_remote import _parse, _unb64
-from .http_transport import validate_endpoint
+from .http_transport import (
+    open_https_connection,
+    parse_https_store_remote,
+    validate_endpoint,
+)
 from .recipient_keys import require_pinned_recipient
 from .remote_binding import load_remote_binding
 from .remote_claim import _read_response
@@ -65,13 +67,8 @@ def submit_bound_export(
         binding = load_remote_binding(workspace)
         if binding is None:
             raise ValueError()
-        endpoint = validate_endpoint(binding.endpoint)
-        remote_path = re.fullmatch(
-            r"/v1/stores/([a-z0-9][a-z0-9_-]{0,62})/remote", endpoint.path
-        )
-        if endpoint.scheme != "https" or "?" in binding.endpoint or remote_path is None:
-            raise ValueError()
-        if auth["store_id"] != remote_path[1] or auth["sync_id"] != binding.sync_id:
+        _, store_id = parse_https_store_remote(binding.endpoint)
+        if auth["store_id"] != store_id or auth["sync_id"] != binding.sync_id:
             raise ValueError()
         raw = _read(package)
         packet = _parse(raw, ("version", "context", "ciphertext"))
@@ -91,13 +88,11 @@ def submit_bound_export(
             raise ValueError()
         token = resolve_credential(binding.auth, None, home=home)
         target = validate_endpoint(origin)
-        connection = http.client.HTTPSConnection(
-            target.hostname,
-            target.port or 443,
+        connection = open_https_connection(
+            target,
             timeout=30,
-            context=ssl.create_default_context(),
+            connection_cls=http.client.HTTPSConnection,
         )
-        connection.set_debuglevel(0)
         connection.connect()
         if time.time() >= auth["expires_at"]:
             raise ExportSubmissionError("export_request_expired")
