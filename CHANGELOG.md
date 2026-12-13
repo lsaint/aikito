@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.67.1] - 2026-12-13
+
+### Changed
+
+- Eliminated runtime import cycles across workspace, MCP, and CLI modules with lazy package and CLI imports, and unified shared internal primitives (bounded HTTPS JSON transport, canonical JSON/TOML codecs, atomic file/directory writes, private directory security, workspace inspection caching, CLI completion schema, and Cordis/subagent/global-sync helpers).
+
+### Fixed
+
+- Hardened MCP URL and header sanitization in `mcp.redact`, TOML escaping and span-based config editing, and canonical `authentication` precedence over headers in `copilot_json` and `dsh_cordis`.
+- Unified symlink-safe conflict archiving across `auto_sync` and `reconcile`, and replaced non-atomic directory and state rollback writes with atomic swaps.
+- Fixed `aikito status`, `aikito doctor` (`#anchor` wikilink validation and TTY-aware Unicode defaults), `aikito sync`, PowerShell path completions, and `web/resource-access.js` polling consistency issues.
+
 ## [1.67.0] - 2026-12-12
 
 ### Added
