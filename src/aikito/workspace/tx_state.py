@@ -7,12 +7,12 @@ interrupted transactions without creating a cycle through resource scanning.
 from __future__ import annotations
 
 import json
-import os
 import stat
-import uuid
 from pathlib import Path
 
 from ..compat import (
+    atomic_write_private,
+    fsync_directory,
     is_reparse_point,
     secure_directory_permissions,
     secure_file_permissions,
@@ -64,30 +64,21 @@ def _journal_path(root: Path, create: bool = False) -> Path | None:
     return state / "pending.json" if state is not None else None
 
 
-def _fsync_dir(path: Path) -> None:
-    if os.name != "nt":
-        descriptor = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+def _fail_secure_state_file(path: Path) -> None:
+    raise WorkspaceCoreError(f"Cannot secure state file: {path}")
 
 
 def atomic_text(path: Path, content: str) -> None:
     """Replace a private state file after syncing its content and directory."""
     _secure_dir(path.parent)
-    temporary = path.with_name(f".{path.name}-{uuid.uuid4().hex}")
-    try:
-        with temporary.open("x", encoding="utf-8", newline="") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if not secure_file_permissions(temporary):
-            raise WorkspaceCoreError(f"Cannot secure state file: {temporary}")
-        os.replace(temporary, path)
-        _fsync_dir(path.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_private(
+        path,
+        content,
+        prefix=f".{path.name}-",
+        sync_dir=True,
+        secure_file_fn=secure_file_permissions,
+        on_secure_failure=_fail_secure_state_file,
+    )
 
 
 def atomic_unlink(path: Path) -> None:
@@ -95,7 +86,7 @@ def atomic_unlink(path: Path) -> None:
     if entry_type(path) not in ("file", "missing"):
         raise WorkspaceCoreError("Unsafe state file for removal")
     path.unlink(missing_ok=True)
-    _fsync_dir(path.parent)
+    fsync_directory(path.parent)
 
 
 def pending_kinds(roots: tuple[Path, ...]) -> frozenset[str]:

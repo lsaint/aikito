@@ -3,7 +3,6 @@
 import json
 import os
 import shutil
-import stat
 import sys
 import tempfile
 from collections.abc import Callable
@@ -11,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..compat import secure_file_permissions
+from ..compat import atomic_write_bytes, atomic_write_private, secure_file_permissions
 from ..config_runtime import StaleConfigPlanError
 from .model import (
     BACKUP_DIR,
@@ -25,25 +24,20 @@ from .model import (
 
 
 def _atomic_write(path: Path, content: str, secure_permissions: bool = False) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
-    with tempfile.NamedTemporaryFile(
-        mode="w", dir=path.parent, delete=False, encoding="utf-8"
-    ) as handle:
-        handle.write(content)
-        temp_path = Path(handle.name)
     if secure_permissions:
-        if not secure_file_permissions(temp_path):
-            print(
+        atomic_write_private(
+            path,
+            content,
+            create_parent=True,
+            sync_dir=False,
+            secure_file_fn=secure_file_permissions,
+            on_secure_failure=lambda _tmp: print(
                 f"[WARN] Could not secure file permissions on credential file: {path}",
                 file=sys.stderr,
-            )
-    elif mode is not None:
-        try:
-            temp_path.chmod(mode)
-        except OSError:
-            pass
-    os.replace(temp_path, path)
+            ),
+        )
+        return
+    atomic_write_bytes(path, content.encode("utf-8"), preserve_metadata=True)
 
 
 def _save_state(home: Path, state: dict[str, Any]) -> None:

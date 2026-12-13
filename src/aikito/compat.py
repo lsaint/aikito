@@ -22,7 +22,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import uuid
 import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -315,6 +317,85 @@ def secure_directory_permissions(path: Path) -> bool:
         return False
 
 
+def fsync_directory(path: Path) -> None:
+    """Flush directory metadata on POSIX; no-op on Windows."""
+    if is_windows():
+        return
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _apply_standard_permissions(target_path: Path, temp_path: Path) -> None:
+    """Copy permissions/ownership from existing target or apply current umask."""
+    if target_path.exists():
+        try:
+            shutil.copystat(target_path, temp_path)
+            try:
+                os.utime(temp_path, None)
+            except OSError:
+                pass
+        except OSError:
+            try:
+                st = target_path.stat()
+                os.chmod(temp_path, stat.S_IMODE(st.st_mode))
+            except OSError:
+                pass
+        if hasattr(os, "chown"):
+            try:
+                st = target_path.stat()
+                os.chown(temp_path, -1, st.st_gid)
+            except OSError:
+                pass
+        return
+
+    try:
+        current_umask = os.umask(0)
+        os.umask(current_umask)
+        os.chmod(temp_path, 0o666 & ~current_umask)
+    except OSError:
+        pass
+
+
+def atomic_write_bytes(
+    target_path: Path,
+    data: bytes,
+    *,
+    prefix: str | None = None,
+    preserve_metadata: bool = True,
+    resolve_target: bool = False,
+) -> None:
+    """Atomically write bytes to target_path via sibling temp file, fsync, and os.replace."""
+    dest = target_path.resolve() if resolve_target else target_path
+    parent = dest.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    temp_file = tempfile.NamedTemporaryFile(
+        mode="wb",
+        dir=parent,
+        prefix=prefix or f".{dest.name}.tmp.",
+        delete=False,
+    )
+    temp_path = Path(temp_file.name)
+    try:
+        temp_file.write(data)
+        temp_file.flush()
+        os.fsync(temp_file.fileno())
+        temp_file.close()
+        if preserve_metadata:
+            _apply_standard_permissions(dest, temp_path)
+        os.replace(temp_path, dest)
+    except Exception:
+        temp_file.close()
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+        raise
+
+
 def _atomic_write_text(
     target_path: Path, content: str, encoding: str = "utf-8"
 ) -> None:
@@ -324,60 +405,96 @@ def _atomic_write_text(
     Preserves file mode, permissions, and metadata (ACLs/xattrs) of existing files,
     and applies standard umask permissions to newly created files.
     """
-    target_path = target_path.resolve()
-    parent = target_path.parent
-    parent.mkdir(parents=True, exist_ok=True)
-    temp_file = tempfile.NamedTemporaryFile(
-        mode="w",
-        dir=parent,
-        prefix=f".{target_path.name}.tmp.",
-        delete=False,
-        encoding=encoding,
-        newline="",
+    atomic_write_bytes(
+        target_path,
+        content.encode(encoding),
+        preserve_metadata=True,
+        resolve_target=True,
     )
-    temp_path = Path(temp_file.name)
+
+
+def atomic_write_private(
+    target_path: Path,
+    data: bytes | str,
+    *,
+    prefix: str | None = None,
+    create_parent: bool = False,
+    sync_dir: bool = True,
+    secure_file_fn: Callable[[Path], bool] | None = None,
+    on_secure_failure: Callable[[Path], Any] | None = None,
+    before_commit: Callable[[], None] | None = None,
+    commit: Callable[[Path, Path], None] | None = None,
+) -> None:
+    """Atomically write an owner-only (0600) private file via O_EXCL + fsync."""
+    raw = data.encode("utf-8") if isinstance(data, str) else data
+    if create_parent:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+    temp_prefix = prefix if prefix is not None else f".{target_path.name}-"
+    temporary = target_path.with_name(f"{temp_prefix}{uuid.uuid4().hex}")
+    secure_fn = secure_file_permissions if secure_file_fn is None else secure_file_fn
     try:
-        temp_file.write(content)
-        temp_file.flush()
-        os.fsync(temp_file.fileno())
-        temp_file.close()
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            if not secure_fn(temporary):
+                if on_secure_failure is not None:
+                    on_secure_failure(temporary)
+                else:
+                    raise PermissionError(
+                        f"Cannot secure file permissions: {temporary}"
+                    )
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if before_commit is not None:
+            before_commit()
+        (os.replace if commit is None else commit)(temporary, target_path)
+        if sync_dir:
+            fsync_directory(target_path.parent)
+    finally:
+        temporary.unlink(missing_ok=True)
 
-        if target_path.exists():
-            try:
-                shutil.copystat(target_path, temp_path)
-                try:
-                    os.utime(temp_path, None)
-                except OSError:
-                    pass
-            except OSError:
-                try:
-                    st = target_path.stat()
-                    os.chmod(temp_path, stat.S_IMODE(st.st_mode))
-                except OSError:
-                    pass
-            if hasattr(os, "chown"):
-                try:
-                    st = target_path.stat()
-                    os.chown(temp_path, -1, st.st_gid)
-                except OSError:
-                    pass
-        else:
-            try:
-                current_umask = os.umask(0)
-                os.umask(current_umask)
-                os.chmod(temp_path, 0o666 & ~current_umask)
-            except OSError:
-                pass
 
-        os.replace(temp_path, target_path)
-    except Exception:
-        temp_file.close()
-        if temp_path.exists():
-            try:
-                temp_path.unlink()
-            except OSError:
-                pass
-        raise
+def ensure_private_directory_chain(
+    root: Path,
+    *,
+    create: bool = True,
+    secure_dir_fn: Callable[[Path], bool] | None = None,
+    check_permissions_fn: Callable[[Path], tuple[bool, str]] | None = None,
+    on_error: Callable[[str], Exception] = PermissionError,
+    verify_mode: bool = True,
+) -> bool:
+    """Ensure every segment up to *root* is a real directory owned by the current user."""
+    secure_fn = secure_directory_permissions if secure_dir_fn is None else secure_dir_fn
+    check_fn = (
+        check_credential_permissions
+        if check_permissions_fn is None
+        else check_permissions_fn
+    )
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    current = Path(root.anchor)
+    for part in root.parts[1:]:
+        current /= part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if not create:
+                return False
+            current.mkdir(mode=0o700)
+            if not secure_fn(current):
+                raise on_error(f"Cannot secure private directory: {current}")
+            info = current.lstat()
+        if not stat.S_ISDIR(info.st_mode) or (
+            getattr(info, "st_file_attributes", 0) & reparse_flag
+        ):
+            raise on_error(f"Unsafe private directory: {current}")
+
+    info = root.lstat()
+    if is_windows():
+        if verify_mode and not check_fn(root)[0]:
+            raise on_error(f"Insecure permissions on private directory: {root}")
+    elif info.st_uid != os.getuid() or (verify_mode and (info.st_mode & 0o077)):
+        raise on_error(f"Insecure permissions on private directory: {root}")
+    return True
 
 
 def atomic_replace_directory(

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import tempfile
 import uuid
@@ -19,7 +18,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..compat import is_windows
+from ..compat import atomic_write_private, is_windows
 from ..config import get_inbox_path
 from ..git_ops import AutoCommitResult, auto_commit_synced_paths
 from ..naming import is_recognized_workspace
@@ -1033,18 +1032,14 @@ def _archive_relative_path(identity: str) -> Path:
 
 
 def _write_archive_bytes(dest: Path, data: bytes) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = dest.parent / f".tmp-{dest.name}-{uuid.uuid4().hex}"
-    try:
-        descriptor = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "wb") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(tmp_path, dest)
-    finally:
-        if tmp_path.exists():
-            tmp_path.unlink()
+    atomic_write_private(
+        dest,
+        data,
+        prefix=f".tmp-{dest.name}-",
+        create_parent=True,
+        sync_dir=False,
+        secure_file_fn=lambda _p: True,
+    )
 
 
 @dataclass(frozen=True)

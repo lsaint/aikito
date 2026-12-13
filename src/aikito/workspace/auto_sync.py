@@ -25,7 +25,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from ..compat import is_windows
+from ..compat import atomic_write_bytes, is_windows
 from ..config import get_inbox_path
 from . import service as _service
 from .reconcile import (
@@ -73,17 +73,12 @@ class AutoSyncState(str, Enum):
 
 
 def _atomic_write_bytes(dest: Path, data: bytes) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = dest.parent / f".tmp-{dest.name}-{uuid.uuid4().hex}"
-    try:
-        tmp_path.write_bytes(data)
-        os.replace(tmp_path, dest)
-    finally:
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except Exception:
-                pass
+    atomic_write_bytes(
+        dest,
+        data,
+        prefix=f".tmp-{dest.name}-",
+        preserve_metadata=False,
+    )
 
 
 def get_installed_aikito_version() -> str | None:

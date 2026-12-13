@@ -15,7 +15,6 @@ import re
 import shutil
 import stat
 import sys
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -26,6 +25,7 @@ else:
     import tomli as tomllib
 
 from .compat import (
+    atomic_write_private,
     get_physical_path,
     is_reparse_point,
     is_windows,
@@ -278,21 +278,14 @@ def load_project_skill_state(
 
 def _write_state_json_atomic(state_file: Path, content: str, prefix: str) -> None:
     """Atomically write a JSON state file with owner-only permissions."""
-    tmp_fd, tmp_path_str = tempfile.mkstemp(
-        prefix=prefix, suffix=".tmp", dir=state_file.parent
+    atomic_write_private(
+        state_file,
+        content,
+        prefix=prefix,
+        sync_dir=False,
+        secure_file_fn=secure_file_permissions,
+        on_secure_failure=lambda _path: None,
     )
-    tmp_path = Path(tmp_path_str)
-    try:
-        with os.fdopen(tmp_fd, "w", encoding="utf-8") as f:
-            f.write(content)
-            f.flush()
-            os.fsync(f.fileno())
-        secure_file_permissions(tmp_path)
-        os.replace(tmp_path, state_file)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
 
 
 def save_project_skill_state(
@@ -409,10 +402,14 @@ def write_transaction_journal(
         secure_directory_permissions(tx_dir)
         journal_path = tx_dir / "journal.json"
         content = json.dumps(journal.to_dict(), indent=2, sort_keys=True)
-        tmp_path = tx_dir / ".journal.tmp"
-        tmp_path.write_text(content, encoding="utf-8")
-        secure_file_permissions(tmp_path)
-        os.replace(tmp_path, journal_path)
+        atomic_write_private(
+            journal_path,
+            content,
+            prefix=".journal.",
+            sync_dir=False,
+            secure_file_fn=secure_file_permissions,
+            on_secure_failure=lambda _path: None,
+        )
         return journal_path, None
     except Exception as exc:
         return None, f"Failed to persist transaction journal {journal.tx_id}: {exc}"

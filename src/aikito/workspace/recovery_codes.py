@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import json
 import os
-import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..compat import (
+    atomic_write_private,
     check_credential_permissions,
+    ensure_private_directory_chain,
     get_workspace_config_dir,
     is_windows,
     secure_directory_permissions,
@@ -100,19 +101,19 @@ def _read(path: Path) -> dict[str, tuple[str, list[str], list[str]]]:
 
 
 def _prepare_directory(path: Path) -> None:
-    current = Path(path.anchor)
-    for part in path.parts[1:]:
-        current /= part
-        if entry_type(current) == "missing":
-            current.mkdir(mode=0o700)
-            if not secure_directory_permissions(current):
-                raise ValueError("Cannot secure recovery code directory.")
-        if entry_type(current) != "directory":
-            raise ValueError("Unsafe recovery code directory.")
-    if not is_windows() and path.stat().st_uid != os.getuid():
-        raise ValueError("Recovery code directory must belong to the current user.")
+    ensure_private_directory_chain(
+        path,
+        create=True,
+        secure_dir_fn=secure_directory_permissions,
+        on_error=ValueError,
+        verify_mode=False,
+    )
     if not secure_directory_permissions(path):
         raise ValueError("Cannot secure recovery code directory.")
+
+
+def _fail_secure_recovery_file(_path: Path) -> None:
+    raise ValueError("Cannot secure recovery code file.")
 
 
 def save_recovery_code(
@@ -154,22 +155,12 @@ def save_recovery_code(
         content = "\n\n".join(blocks) + "\n"
         if len(content.encode("utf-8")) > MAX_RECOVERY_FILE_BYTES:
             raise ValueError("Recovery code file is too large.")
-        temporary = path.with_name(".recovery-" + uuid.uuid4().hex)
-        try:
-            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8", newline="") as stream:
-                if not secure_file_permissions(temporary):
-                    raise ValueError("Cannot secure recovery code file.")
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-            if not is_windows():
-                fd = os.open(path.parent, os.O_RDONLY)
-                try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-        finally:
-            temporary.unlink(missing_ok=True)
+        atomic_write_private(
+            path,
+            content,
+            prefix=".recovery-",
+            sync_dir=True,
+            secure_file_fn=secure_file_permissions,
+            on_secure_failure=_fail_secure_recovery_file,
+        )
     return path

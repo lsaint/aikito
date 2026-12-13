@@ -13,11 +13,10 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
-from ..compat import get_workspace_config_dir, is_windows
+from ..compat import atomic_write_private, get_workspace_config_dir, is_windows
 from .remote_access import RemoteCredentialError
 from .encrypted_remote import KeyStorageUnavailable
 from .native_keys import macos_command
@@ -97,33 +96,18 @@ def write_credentials_file(path: Path, credentials: Mapping[str, str]) -> None:
     content.append("")
     text_data = "\n".join(content)
 
-    tmp_dir = path.parent
-    tmp_file = tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        dir=str(tmp_dir),
-        delete=False,
-        prefix=".tmp-creds-",
-    )
-    try:
-        tmp_path = Path(tmp_file.name)
-        tmp_file.write(text_data)
-        tmp_file.flush()
-        tmp_file.close()
-
+    def _secure_posix(tmp_path: Path) -> bool:
         if not is_windows():
             os.chmod(tmp_path, 0o600)
+        return True
 
-        os.replace(tmp_path, path)
-    finally:
-        if tmp_file is not None and not tmp_file.closed:
-            tmp_file.close()
-        tmp_path = Path(tmp_file.name)
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
+    atomic_write_private(
+        path,
+        text_data,
+        prefix=".tmp-creds-",
+        sync_dir=False,
+        secure_file_fn=_secure_posix,
+    )
 
 
 def save_credential(

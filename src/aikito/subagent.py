@@ -1,6 +1,5 @@
 """Synchronize canonical Aikito Subagent definitions into supported agent configs."""
 
-import os
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -15,6 +14,7 @@ from .agents import (
     is_agent_installed,
     load_agent_definitions,
 )
+from .compat import atomic_write_bytes
 from .config_runtime import (
     ConfigOperation,
     ConfigTarget,
@@ -845,10 +845,7 @@ def _backup_file(home: Path, agent_name: str, target_path: Path) -> Path | None:
 
 
 def _write_file_atomic(target_path: Path, content: str) -> None:
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_suffix(f"{target_path.suffix}.tmp.{os.getpid()}")
-    tmp_path.write_text(content, encoding="utf-8", newline="")
-    tmp_path.replace(target_path)
+    atomic_write_bytes(target_path, content.encode("utf-8"))
 
 
 def execute_subagent_plan(

@@ -1,6 +1,7 @@
 import ctypes
 import json
 import os
+import stat
 import sys
 import tempfile
 import unittest
@@ -8,9 +9,12 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from aikito.compat import (
+    atomic_write_bytes,
+    atomic_write_private,
     can_symlink,
     check_credential_permissions,
     check_directory_permissions_batch,
+    ensure_private_directory_chain,
     get_default_editor,
     get_permission_fix_cmd,
     get_workspace_config_dir,
@@ -449,6 +453,55 @@ class AikitoPlatformTest(unittest.TestCase):
                     mock_kernel32.GetFileAttributesW.return_value = -1
                     self.assertFalse(is_reparse_point(regular_file))
                     self.assertTrue(is_reparse_point(symlink))
+
+    def test_atomic_write_bytes_and_private(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            normal = root / "sub" / "normal.txt"
+            atomic_write_bytes(normal, b"hello\n")
+            self.assertEqual(normal.read_bytes(), b"hello\n")
+
+            private = root / "secret.bin"
+            atomic_write_private(private, "secret-token\n", sync_dir=True)
+            self.assertEqual(private.read_text(encoding="utf-8"), "secret-token\n")
+            self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
+
+            # Exclusive link commit rejects overwriting existing file without leaving temp files
+            with self.assertRaises(FileExistsError):
+                atomic_write_private(private, "other", commit=os.link, sync_dir=False)
+            self.assertEqual(private.read_text(encoding="utf-8"), "secret-token\n")
+            self.assertEqual(
+                [p.name for p in root.iterdir() if p.name.startswith(".")], []
+            )
+
+            # Security failure hook prevents publish and cleans up temp file
+            failing = root / "fail.bin"
+            with self.assertRaises(PermissionError):
+                atomic_write_private(
+                    failing,
+                    b"nope",
+                    secure_file_fn=lambda _p: False,
+                )
+            self.assertFalse(failing.exists())
+            self.assertEqual(
+                [p.name for p in root.iterdir() if p.name.startswith(".")], []
+            )
+
+    def test_ensure_private_directory_chain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir).resolve()
+            nested = root / "a" / "b"
+            self.assertFalse(ensure_private_directory_chain(nested, create=False))
+            self.assertTrue(ensure_private_directory_chain(nested, create=True))
+            self.assertTrue(nested.is_dir())
+
+            # Symlink segment must fail closed
+            real_dir = root / "real"
+            real_dir.mkdir()
+            link_dir = root / "linked"
+            link_dir.symlink_to(real_dir)
+            with self.assertRaises(PermissionError):
+                ensure_private_directory_chain(link_dir / "child", create=True)
 
 
 if __name__ == "__main__":

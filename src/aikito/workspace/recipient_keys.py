@@ -11,11 +11,12 @@ import http.client
 import os
 import ssl
 import stat
-import uuid
 from pathlib import Path
 
 from ..compat import (
+    atomic_write_private,
     check_credential_permissions,
+    ensure_private_directory_chain,
     get_workspace_config_dir,
     is_windows,
     secure_directory_permissions,
@@ -111,24 +112,13 @@ def _safe(info):
 
 
 def _directories(root):
-    current = Path(root.anchor)
-    for part in root.parts[1:]:
-        current /= part
-        try:
-            info = current.lstat()
-        except FileNotFoundError:
-            current.mkdir(mode=0o700)
-            if not secure_directory_permissions(current):
-                raise ValueError()
-            info = current.lstat()
-        if not stat.S_ISDIR(info.st_mode) or not _safe(info):
-            raise ValueError()
-    info = root.lstat()
-    if is_windows():
-        if not check_credential_permissions(root)[0]:
-            raise ValueError()
-    elif info.st_uid != os.getuid() or info.st_mode & 0o077:
-        raise ValueError()
+    ensure_private_directory_chain(
+        root,
+        create=True,
+        secure_dir_fn=secure_directory_permissions,
+        check_permissions_fn=check_credential_permissions,
+        on_error=lambda _msg: ValueError(),
+    )
 
 
 def _read(path, origin):
@@ -165,29 +155,18 @@ def _read(path, origin):
     return recipient
 
 
-def _sync(root):
-    if not is_windows():
-        descriptor = os.open(root, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-
-
 def _write(path, encoded):
-    temporary = path.with_name(".recipient-pin-" + uuid.uuid4().hex)
-    try:
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "wb") as stream:
-            if not secure_file_permissions(temporary):
-                raise ValueError()
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        _sync(path.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
+    def _fail(_tmp: Path) -> None:
+        raise ValueError()
+
+    atomic_write_private(
+        path,
+        encoded,
+        prefix=".recipient-pin-",
+        sync_dir=True,
+        secure_file_fn=secure_file_permissions,
+        on_secure_failure=_fail,
+    )
 
 
 def fetch_recipient(workspace, home, *, origin, output=None, accept_key_change=False):

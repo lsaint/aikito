@@ -8,7 +8,6 @@ Supports --dry-run for previewing adoption changes without modifying workspace f
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import sys
 import tomllib
@@ -25,7 +24,7 @@ from .agents import (
     bundled_agent_definition,
     load_agent_definitions,
 )
-from .compat import is_same_target_location
+from .compat import atomic_write_bytes, is_same_target_location
 from .diagnostics import Finding, FindingAction
 from .frontmatter import _parse_markdown_frontmatter
 from .mcp.adapters import MCP_ADAPTERS, MCPAdapter
@@ -175,10 +174,7 @@ class AdoptSummary:
 
 def _write_text_atomic(target: Path, content: str) -> None:
     """Replace one workspace text file without exposing partial contents."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_suffix(f"{target.suffix}.tmp.{os.getpid()}")
-    temporary.write_text(content, encoding="utf-8")
-    temporary.replace(target)
+    atomic_write_bytes(target, content.encode("utf-8"))
 
 
 def render_mcp_server_file(

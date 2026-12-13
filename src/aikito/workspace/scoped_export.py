@@ -12,12 +12,11 @@ import hashlib
 import os
 import re
 import time
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
-from ..compat import is_windows, secure_file_permissions
+from ..compat import atomic_write_private, secure_file_permissions
 from . import remote_limits
 from .device_keys import DeviceKeyStore
 from .encrypted_discovery import _fetch, unlock_encrypted_snapshot
@@ -433,27 +432,21 @@ def _read_document(path):
         return stream.read(MAX_EXPORT_BYTES + 1)
 
 
+def _fail_secure_export(_path: Path) -> None:
+    raise ScopedExportInvalid()
+
+
 def _publish(path, encoded):
     # A complete encrypted package is published without overwriting any entry.
-    path = Path(path)
-    temporary = path.with_name(".scoped-export-" + uuid.uuid4().hex)
-    try:
-        fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            if not secure_file_permissions(temporary):
-                raise ScopedExportInvalid()
-            stream.write(encoded)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.link(temporary, path)
-        if not is_windows():
-            fd = os.open(path.parent, os.O_RDONLY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
-    finally:
-        temporary.unlink(missing_ok=True)
+    atomic_write_private(
+        Path(path),
+        encoded,
+        prefix=".scoped-export-",
+        sync_dir=True,
+        secure_file_fn=secure_file_permissions,
+        on_secure_failure=_fail_secure_export,
+        commit=os.link,
+    )
 
 
 def export_bound_scoped_keys(

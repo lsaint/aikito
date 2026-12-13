@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 import secrets
 import tempfile
@@ -17,6 +16,7 @@ import time
 from pathlib import Path
 
 from .writer_lock import WorkspaceWriterLock
+from .compat import atomic_write_private
 from .workspace.access_catalog import (
     AccessRequestError,
     collections,
@@ -240,22 +240,13 @@ class ConsoleAccess:
             if len(consumed) >= 1024:
                 raise ConsoleAccessError("Too many outstanding confirmation records")
             consumed[digest] = request["expires_at"]
-            temporary = journal.with_name(journal.name + "." + secrets.token_hex(8))
-            descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-            try:
-                with os.fdopen(descriptor, "wb") as stream:
-                    stream.write(_canonical(consumed))
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(temporary, journal)
-                if os.name != "nt":
-                    directory = os.open(journal.parent, os.O_RDONLY)
-                    try:
-                        os.fsync(directory)
-                    finally:
-                        os.close(directory)
-            finally:
-                temporary.unlink(missing_ok=True)
+            atomic_write_private(
+                journal,
+                _canonical(consumed),
+                prefix=journal.name + ".",
+                sync_dir=True,
+                secure_file_fn=lambda _p: True,
+            )
             # Recheck cancellation and the complete immutable body immediately
             # before accessing device keys, independent of the browser payload.
             remote = exchange(self.workspace, self.home, "requests")["requests"]

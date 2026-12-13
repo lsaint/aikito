@@ -12,11 +12,12 @@ import hashlib
 import re
 import os
 import stat
-import uuid
 from pathlib import Path
 
 from ..compat import (
+    atomic_write_private,
     check_credential_permissions,
+    ensure_private_directory_chain,
     get_workspace_config_dir,
     is_windows,
     secure_directory_permissions,
@@ -106,29 +107,13 @@ class DeviceKeyStore:
             raise KeyStorageUnavailable() from None
 
     def _directories(self, create=False):
-        current = Path(self.root.anchor)
-        for part in self.root.parts[1:]:
-            current /= part
-            try:
-                info = current.lstat()
-            except FileNotFoundError:
-                if not create:
-                    return False
-                current.mkdir(mode=0o700)
-                if not secure_directory_permissions(current):
-                    raise KeyStorageUnavailable()
-                info = current.lstat()
-            if not stat.S_ISDIR(info.st_mode) or getattr(
-                info, "st_file_attributes", 0
-            ) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
-                raise KeyStorageUnavailable()
-        info = self.root.lstat()
-        if is_windows():
-            if not check_credential_permissions(self.root)[0]:
-                raise KeyStorageUnavailable()
-        elif info.st_uid != os.getuid() or info.st_mode & 0o077:
-            raise KeyStorageUnavailable()
-        return True
+        return ensure_private_directory_chain(
+            self.root,
+            create=create,
+            secure_dir_fn=secure_directory_permissions,
+            check_permissions_fn=check_credential_permissions,
+            on_error=lambda _msg: KeyStorageUnavailable(),
+        )
 
     def _read(self, vault_id: str) -> bytes | None:
         try:
@@ -191,29 +176,27 @@ class DeviceKeyStore:
         except (OSError, ValueError, EncryptedRemoteError):
             raise KeyStorageUnavailable() from None
 
+    @staticmethod
+    def _fail_secure_key(_path: Path) -> None:
+        raise KeyStorageUnavailable()
+
     def _replace(self, vault_id, before, encoded):
-        temporary = self.root / (".key-" + uuid.uuid4().hex)
-        try:
+        if self._read(vault_id) != before:
+            raise KeyStorageUnavailable()
+
+        def _verify_before_commit() -> None:
             if self._read(vault_id) != before:
                 raise KeyStorageUnavailable()
-            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as stream:
-                if not secure_file_permissions(temporary):
-                    raise KeyStorageUnavailable()
-                stream.write(encoded)
-                stream.flush()
-                os.fsync(stream.fileno())
-            if self._read(vault_id) != before:
-                raise KeyStorageUnavailable()
-            os.replace(temporary, self.path(vault_id))
-            if not is_windows():
-                fd = os.open(self.root, os.O_RDONLY)
-                try:
-                    os.fsync(fd)
-                finally:
-                    os.close(fd)
-        finally:
-            temporary.unlink(missing_ok=True)
+
+        atomic_write_private(
+            self.path(vault_id),
+            encoded,
+            prefix=".key-",
+            sync_dir=True,
+            secure_file_fn=secure_file_permissions,
+            on_secure_failure=self._fail_secure_key,
+            before_commit=_verify_before_commit,
+        )
 
     def set_storage(self, vault_id, backend):
         """Explicitly change the active source without changing the Vault key."""
@@ -277,7 +260,12 @@ class DeviceKeyStore:
             raise KeyStorageUnavailable() from None
 
     def save(self, vault_id: str, vrk: bytes) -> Path:
-        temporary = None
+        def _link_if_absent(src: Path, dst: Path) -> None:
+            try:
+                os.link(src, dst)
+            except FileExistsError:
+                pass
+
         try:
             if type(vrk) is not bytes or len(vrk) != 32:
                 raise KeyStorageUnavailable()
@@ -288,35 +276,18 @@ class DeviceKeyStore:
                 if not hmac.compare_digest(current, vrk):
                     raise KeyStorageUnavailable()
                 return path
-            temporary = self.root / f".key-{uuid.uuid4().hex}"
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(descriptor, "wb") as stream:
-                if not secure_file_permissions(temporary):
-                    raise KeyStorageUnavailable()
-                stream.write(base64.b64encode(vrk) + b"\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            try:
-                os.link(temporary, path)
-            except FileExistsError:
-                pass
-            temporary.unlink()
-            temporary = None
-            if not is_windows():
-                descriptor = os.open(self.root, os.O_RDONLY)
-                try:
-                    os.fsync(descriptor)
-                finally:
-                    os.close(descriptor)
+            atomic_write_private(
+                path,
+                base64.b64encode(vrk) + b"\n",
+                prefix=".key-",
+                sync_dir=True,
+                secure_file_fn=secure_file_permissions,
+                on_secure_failure=self._fail_secure_key,
+                commit=_link_if_absent,
+            )
             current = self.load(vault_id)
             if current is None or not hmac.compare_digest(current, vrk):
                 raise KeyStorageUnavailable()
             return path
         except (OSError, ValueError):
             raise KeyStorageUnavailable() from None
-        finally:
-            if temporary is not None:
-                try:
-                    temporary.unlink(missing_ok=True)
-                except OSError:
-                    pass
