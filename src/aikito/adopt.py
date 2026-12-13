@@ -1009,7 +1009,7 @@ def _build_file_plans(
 
     # 3. Subagents
     if subagents:
-        from .add import validate_resource_name
+        from .naming import validate_resource_name
         from .subagent import SubagentConfigError, validate_platform_opts
         from .workspace.layout import render_subagent_text
 

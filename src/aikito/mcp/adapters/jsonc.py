@@ -1,7 +1,6 @@
 """JSONC and JSON-based MCP config adapters (VS Code, Cursor, OpenCode, Claude, Copilot, agy)."""
 
 import json
-import tomllib
 from typing import Any
 
 from ..model import MCPConfigError, Token
@@ -157,19 +156,10 @@ def _format_json_value(value: dict[str, Any], indent: str) -> str:
     return lines[0] + "".join(f"\n{indent}{line}" for line in lines[1:])
 
 
-def _load_document(config_format: str, text: str) -> dict[str, Any]:
-    """Parse raw configuration text into a document dictionary for the given format."""
+def _load_json_document(config_format: str, text: str) -> dict[str, Any]:
+    """Parse raw JSON/JSONC configuration text into a document dictionary."""
     if not text.strip():
         return {}
-
-    if config_format == "toml":
-        try:
-            document = tomllib.loads(text)
-        except tomllib.TOMLDecodeError as exc:
-            raise MCPConfigError(f"Invalid Codex TOML config: {exc}") from exc
-        if not isinstance(document, dict):
-            raise MCPConfigError("Codex TOML config root must be an object")
-        return document
 
     if config_format == "jsonc":
         document = _parse_jsonc(text)
@@ -187,16 +177,11 @@ def _load_document(config_format: str, text: str) -> dict[str, Any]:
             raise MCPConfigError(f"{config_name} config root must be an object")
         return document
 
-    if config_format == "dsh_cordis":
-        from .cordis import _parse_dsh_cordis_entries
-
-        return {"mcpServers": _parse_dsh_cordis_entries(text)}
-
     raise MCPConfigError(f"Unsupported config format: {config_format}")
 
 
 def get_jsonc_server(text: str, server_name: str) -> dict[str, Any] | None:
-    document = _load_document("jsonc", text)
+    document = _load_json_document("jsonc", text)
     mcp = document.get("mcp")
     if mcp is None:
         return None
@@ -229,7 +214,7 @@ def get_pi_json_server(text: str, server_name: str) -> dict[str, Any] | None:
 def get_mcp_json_server(
     text: str, server_name: str, config_format: str, config_name: str
 ) -> dict[str, Any] | None:
-    document = _load_document(config_format, text)
+    document = _load_json_document(config_format, text)
     servers = document.get("mcpServers", {})
     if not isinstance(servers, dict):
         raise MCPConfigError(f"{config_name} 'mcpServers' must be an object")
@@ -274,7 +259,7 @@ def update_mcp_json_server(
     config_format: str,
     config_name: str,
 ) -> str:
-    document = _load_document(config_format, text)
+    document = _load_json_document(config_format, text)
     servers = document.setdefault("mcpServers", {})
     if not isinstance(servers, dict):
         raise MCPConfigError(f"{config_name} 'mcpServers' must be an object")
@@ -308,7 +293,7 @@ def remove_mcp_json_server(
 ) -> str:
     if not text.strip():
         return text
-    document = _load_document(config_format, text)
+    document = _load_json_document(config_format, text)
     servers = document.get("mcpServers")
     if isinstance(servers, dict) and server_name in servers:
         del servers[server_name]

@@ -9,7 +9,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from .skill_state import WorkspaceWriterLock
+from .writer_lock import WorkspaceWriterLock
 from .workspace.recovery_codes import save_recovery_code
 from .workspace.remote_export import ExportSubmissionError, submit_bound_export
 from .workspace.recipient_keys import RecipientKeyError, fetch_recipient
@@ -19,14 +19,14 @@ from .workspace.remote_binding import (
     load_remote_binding,
     save_remote_binding,
 )
-from .workspace.remote_factory import _open_remote, BoundRemoteReader
+from .workspace.remote_client import BoundRemoteReader, open_remote as _open_remote
 from .workspace.encrypted_discovery import _fetch, unlock_encrypted_snapshot
 from .workspace.encrypted_remote import metadata_resource
 from .workspace.remote_format import FORMAT_RESOURCE_ID
 from .workspace.payload import FilePayload, encode_payload
 
 from .workspace.remote_format import EncryptedStoreUnsupported
-from .init import is_recognized_workspace
+from .naming import is_recognized_workspace
 from .workspace.encrypted_discovery import inspect_bound_workspace
 from .workspace.encrypted_sync import (
     initialize_encrypted_workspace,

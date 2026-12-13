@@ -22,8 +22,8 @@ import time
 from pathlib import Path
 
 from ..compat import is_windows
-from .auto_sync import is_worker_running
 from .resource_state import WORKER_LOG_STATE, WORKER_STOP_STATE, state_path
+from .worker_lock import is_worker_running
 
 
 def get_workspace_slug(workspace: Path) -> str:

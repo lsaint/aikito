@@ -17,15 +17,20 @@ from typing import Optional
 
 from .bundled_skills import BundledSkillRefreshError, refresh_bundled_skills
 from .compat import safe_relative_path
-from .skill_state import WorkspaceWriterLock
+from .naming import (
+    WORKSPACE_DIRECTORY_MARKERS as WORKSPACE_DIRECTORY_MARKERS,
+    WORKSPACE_FILE_MARKERS as WORKSPACE_FILE_MARKERS,
+    is_recognized_workspace as is_recognized_workspace,
+    validate_project_name as _validate_project_name,
+)
+from .writer_lock import WorkspaceWriterLock
 from .agents import (
     AgentRegistry,
     AgentRegistryError,
     load_agent_definitions,
     resolve_targets,
 )
-from .project import resolve_project_binding
-from .project_config import DEFAULT_PROJECT_SYNC_MODE
+from .project_config import DEFAULT_PROJECT_SYNC_MODE, resolve_project_binding
 from .templating import (
     BUNDLED_SKILL_NAMES,
     bundled_skill_path,
@@ -53,16 +58,6 @@ SOURCE_CHECKOUT_MARKERS = (
     Path("LICENSE"),
     Path("README.md"),
     Path("pyproject.toml"),
-)
-
-WORKSPACE_FILE_MARKERS = (Path("skills.toml"),)
-
-WORKSPACE_DIRECTORY_MARKERS = (
-    Path("mcps"),
-    Path("memory"),
-    Path("projects"),
-    Path("skills"),
-    Path("global"),
 )
 
 __all__ = [
@@ -107,22 +102,6 @@ def _target_validation_error(target_dir: Path) -> Optional[str]:
     return (
         "Target directory is not empty and is not a recognized Aikito "
         f"workspace: {target_dir}"
-    )
-
-
-def is_recognized_workspace(target_dir: Path) -> bool:
-    return (
-        all((target_dir / marker).is_file() for marker in WORKSPACE_FILE_MARKERS)
-        and all(
-            (target_dir / marker).is_dir() for marker in WORKSPACE_DIRECTORY_MARKERS
-        )
-        and (
-            (target_dir / "layout.toml").is_file()
-            or (
-                (target_dir / "agents.toml").is_file()
-                and (target_dir / "subagents.toml").is_file()
-            )
-        )
     )
 
 
@@ -258,19 +237,6 @@ def init_workspace(target_dir: Path, home: Path, force: bool = False) -> bool:
 
 def _display_path(path: Path, home: Path) -> str:
     return safe_relative_path(path, home)
-
-
-def _validate_project_name(project_name: str) -> Optional[str]:
-    import re
-
-    if not project_name or not re.fullmatch(
-        r"[A-Za-z0-9][A-Za-z0-9._-]*", project_name
-    ):
-        return (
-            "Project name must start with a letter or digit and contain only "
-            "letters, digits, dots, underscores, or hyphens."
-        )
-    return None
 
 
 def init_project(

@@ -29,7 +29,7 @@ from .cordis import (
 from .jsonc import (
     _format_json_value,
     _line_indent,
-    _load_document,
+    _load_json_document,
     _object_members,
     _parse_json_value,
     _parse_jsonc,
@@ -55,11 +55,24 @@ from .jsonc import (
     update_pi_json_server,
 )
 from .toml import (
+    _load_toml_document,
     render_managed_value,
     get_toml_server,
     remove_toml_server,
     update_toml_server,
 )
+
+
+def _load_document(config_format: str, text: str) -> dict[str, Any]:
+    """Parse raw configuration text into a document dictionary for the given format."""
+    if not text.strip():
+        return {}
+    if config_format == "toml":
+        return _load_toml_document(text)
+    if config_format == "dsh_cordis":
+        return {"mcpServers": _parse_dsh_cordis_entries(text)}
+    return _load_json_document(config_format, text)
+
 
 __all__ = [
     # jsonc

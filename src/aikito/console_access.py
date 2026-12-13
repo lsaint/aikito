@@ -16,7 +16,7 @@ import threading
 import time
 from pathlib import Path
 
-from .skill_state import WorkspaceWriterLock
+from .writer_lock import WorkspaceWriterLock
 from .workspace.access_catalog import (
     AccessRequestError,
     collections,
@@ -28,7 +28,7 @@ from .workspace.device_keys import DeviceKeyStore
 from .workspace.encrypted_discovery import unlock_encrypted_snapshot
 from .workspace.recipient_keys import fetch_recipient
 from .workspace.remote_export import submit_bound_export
-from .workspace.remote_factory import BoundRemoteReader, _open_remote
+from .workspace.remote_client import BoundRemoteReader, open_remote as _open_remote
 from .workspace.remote_wire import _canonical
 from .workspace.resource_state import state_path
 from .workspace.scoped_export import _authorization, export_bound_scoped_keys

@@ -65,7 +65,8 @@ from .skill_runtime import (
     inspect_skill_target,
     replace_canonical_skill_from_project,
 )
-from .skill_state import WorkspaceWriterLock, load_project_skill_state
+from .skill_state import load_project_skill_state
+from .writer_lock import WorkspaceWriterLock
 from .project import collect_project_skill_diffs
 from .project_approval import approve_checkouts
 from .toml_edit import update_skills_in_toml

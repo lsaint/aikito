@@ -72,7 +72,7 @@ from .mcp import (
     load_agent_specs,
 )
 from .mcp.adapters import get_mcp_adapter, read_all_entries
-from .memory import validate_memory_name
+from .naming import validate_memory_name
 from .project import (
     ProjectSummary,
     collect_project_summaries,

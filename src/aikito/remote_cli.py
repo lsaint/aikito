@@ -21,7 +21,7 @@ from .global_auto_apply import (
     reconcile_local_global,
     render_auto_global_result,
 )
-from .init import is_recognized_workspace
+from .naming import is_recognized_workspace
 from .project_auto_apply import reconcile_local_projects, render_auto_project_result
 from .remote_service import (
     bind_workspace_remote,

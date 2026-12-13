@@ -36,6 +36,7 @@ from .git_ops import (
     is_git_tracked,
     remove_git_exclude_entries,
 )
+from .project_config import resolve_project_binding
 from .skill_plan import (
     DesiredSkill,
     ObservedSkill,
@@ -47,7 +48,6 @@ from .skill_state import (
     ProjectSkillStateDocument,
     SkillStateRecord,
     SkillTransactionJournal,
-    WorkspaceWriterLock,
     calculate_directory_fingerprint,
     delete_transaction_journal,
     get_binding_hash,
@@ -57,6 +57,7 @@ from .skill_state import (
     write_transaction_journal,
 )
 from .skill_artifacts import SKILL_EXECUTABLE_METADATA
+from .writer_lock import WorkspaceWriterLock
 
 
 @dataclass(frozen=True)
@@ -1318,8 +1319,6 @@ def execute_selection_transaction(
         tx_checkouts: set[Path] = set()
         state_transitions: list[dict[str, Any]] = []
         if deactivate_skills:
-            from .project import resolve_project_binding
-
             for proj in project_names:
                 proj_dir = workspace_root / "projects" / proj
                 agent_toml = proj_dir / "agent.toml"

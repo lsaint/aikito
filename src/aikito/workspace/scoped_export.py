@@ -33,7 +33,7 @@ from .encrypted_remote import (
 )
 from .reconcile_budget import check_manifest, fetch_response_size
 from .remote_binding import load_remote_binding
-from .remote_factory import BoundRemoteReader, _open_remote
+from .remote_client import BoundRemoteReader, open_remote as _open_remote
 from .remote_format import FORMAT_RESOURCE_ID
 from .remote_protocol import encode_fetch_request
 from .remote_wire import _canonical

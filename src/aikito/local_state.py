@@ -20,7 +20,7 @@ from .compat import get_physical_path, is_reparse_point, is_windows
 from .diagnostics import Finding, FindingAction
 from .directory_identity import directory_identity
 from .global_approval import global_approval_error
-from .init import is_recognized_workspace
+from .naming import is_recognized_workspace
 from .project_approval import candidate_checkout, checkout_approval_error
 from .project_auto_apply import _pending_workspace
 from .project_config import get_project_candidate_paths

@@ -21,7 +21,7 @@ from ..compat import (
     secure_directory_permissions,
     secure_file_permissions,
 )
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from .http_transport import validate_endpoint
 from .remote_wire import _canonical, decode_state_json
 from .scoped_export import _recipient, _publish

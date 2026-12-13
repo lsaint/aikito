@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qsl
 
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from .http_transport import validate_endpoint
 from .pending_commit import PendingCommitStore
 from .remote_access import (

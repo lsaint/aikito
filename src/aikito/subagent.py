@@ -1,7 +1,6 @@
 """Synchronize canonical Aikito Subagent definitions into supported agent configs."""
 
 import os
-import re
 import shutil
 import sys
 from dataclasses import dataclass, field
@@ -27,6 +26,7 @@ from .diagnostics import Finding, is_error_finding
 from .frontmatter import _parse_markdown_frontmatter, _split_markdown_frontmatter
 from .inspection import InspectionStatus, ResourceInspectionView
 from .instructions import normalize_instructions_content
+from .naming import SUBAGENT_NAME_PATTERN as SUBAGENT_NAME_PATTERN
 from .plan_observation import (
     OperationEffect,
     PlanObservation,
@@ -61,8 +61,6 @@ from .subagent_validation import validate_platform_opts as validate_platform_opt
 
 DEFAULT_SUBAGENTS_CONFIG = Path("subagents")
 SUBAGENTS_DIR = Path("subagents")
-
-SUBAGENT_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 
 
 @dataclass(frozen=True)

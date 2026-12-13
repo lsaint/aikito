@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..config import get_inbox_path
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from .remote_store import (
     DEFINITE_REJECTIONS,
     CommitRequest,

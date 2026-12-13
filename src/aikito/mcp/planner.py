@@ -10,12 +10,6 @@ from ..config_runtime import (
     resolve_physical_identity,
     ConfigCollisionError,
 )
-from ..plan_observation import (
-    Finding,
-    OperationEffect,
-    PlanOperationView,
-    UnknownPlanActionError,
-)
 from .adapters import (
     get_mcp_adapter,
     _entry_matches_desired,
@@ -34,86 +28,13 @@ from .model import (
     MCPObservedEntry,
     MCPOperation,
     MCPPlan,
+    _load_state,
+    _map_operation_to_status_pure,
     _state_file_hash,
+    mcp_operation_effect as mcp_operation_effect,
+    mcp_operation_finding as mcp_operation_finding,
+    observe_mcp_operation as observe_mcp_operation,
 )
-
-
-def mcp_operation_effect(op: MCPOperation) -> OperationEffect:
-    """Map MCP operation action to canonical OperationEffect."""
-    if op.action in ("CREATE", "UPDATE", "REMOVE") and not op.is_authorized:
-        return OperationEffect.NONE
-    match op.action:
-        case "CREATE":
-            return OperationEffect.CREATE
-        case "UPDATE":
-            return OperationEffect.UPDATE
-        case "REMOVE":
-            return OperationEffect.REMOVE
-        case "NOOP":
-            return OperationEffect.NOOP
-        case "SKIP":
-            return OperationEffect.SKIP
-        case "CONFLICT":
-            if op.is_authorized:
-                raise UnknownPlanActionError(
-                    f"Authorized CONFLICT is invalid for MCP: {op.target.logical_identity}"
-                )
-            return OperationEffect.NONE
-        case "ERROR":
-            return OperationEffect.NONE
-        case _:
-            raise UnknownPlanActionError(f"Unhandled MCP action: {op.action}")
-
-
-def mcp_operation_finding(op: MCPOperation) -> Finding | None:
-    """Produce a Finding for MCP conflict or error conditions."""
-    if (op.action == "CONFLICT" and not op.is_authorized) or (
-        op.action in ("CREATE", "UPDATE", "REMOVE") and not op.is_authorized
-    ):
-        return Finding(
-            status="CONFLICT",
-            code="MCP_CONFLICT",
-            message=f"{op.target.agent}/{op.target.logical_identity}: {op.reason}",
-            resource=str(op.target.path),
-        )
-    if op.action == "ERROR":
-        return Finding(
-            status="ERROR",
-            code="MCP_ERROR",
-            message=f"{op.target.agent}/{op.target.logical_identity}: {op.reason}",
-            resource=str(op.target.path),
-        )
-    return None
-
-
-def observe_mcp_operation(
-    op: MCPOperation,
-) -> tuple[PlanOperationView, Finding | None]:
-    """Project an MCPOperation into a PlanOperationView and optional Finding."""
-    try:
-        effect = mcp_operation_effect(op)
-        finding = mcp_operation_finding(op)
-    except UnknownPlanActionError as err:
-        effect = OperationEffect.NONE
-        finding = Finding(
-            status="ERROR",
-            code="UNKNOWN_PLAN_ACTION",
-            message=str(err),
-            resource=str(op.target.path),
-        )
-
-    view = PlanOperationView(
-        resource_type="mcp",
-        resource_name=op.target.logical_identity,
-        effect=effect,
-        scope="global",
-        agent=op.target.agent,
-        target=str(op.target.path),
-        reason=op.reason,
-        domain_action=op.action,
-        authorized=op.is_authorized,
-    )
-    return view, finding
 
 
 def build_mcp_plan(
@@ -125,8 +46,6 @@ def build_mcp_plan(
     force_targets: set[str] | Sequence[str] | None = None,
     desired_absent_servers: set[str] | Sequence[str] | None = None,
 ) -> MCPPlan:
-    from .executor import _load_state
-
     """Build a pure, immutable MCP synchronization plan without modifying any files or state.
 
     Enforces INV-MCP-01, INV-MCP-02, INV-MCP-04, INV-MCP-05, INV-CFG-01, INV-CFG-02, INV-CFG-03.
@@ -419,6 +338,11 @@ def build_mcp_plan(
                     desired=desired_entry,
                     spec=spec,
                     is_authorized=True,
+                    observed_matches_desired=(
+                        _entry_matches_desired(spec, current)
+                        if current is not None
+                        else None
+                    ),
                 )
                 group_ops.append(op)
                 all_operations.append(op)
@@ -519,24 +443,19 @@ def build_mcp_plan(
 
 def _map_operation_to_status(op: MCPOperation) -> str:
     """Map pure MCPOperation action to user-facing inspection status."""
-    if op.action == "NOOP":
-        return "OK"
-    elif op.action == "CREATE":
-        return "MISSING"
-    elif op.action == "UPDATE":
-        return "UPDATE"
-    elif op.action == "CONFLICT":
-        return "DRIFT"
-    elif op.action == "SKIP":
-        if op.spec and op.spec.missing_credential_env:
-            if op.observed and op.observed.exists and op.observed.raw_entry is not None:
-                if _entry_matches_desired(op.spec, op.observed.raw_entry):
-                    return "OK"
-                return "DRIFT"
-        return "SKIP"
-    elif op.action == "ERROR":
-        return "ERROR"
-    return op.action
+    if (
+        op.action == "SKIP"
+        and op.spec
+        and op.spec.missing_credential_env
+        and op.observed
+        and op.observed.exists
+        and op.observed.raw_entry is not None
+        and op.observed_matches_desired is None
+    ):
+        return (
+            "OK" if _entry_matches_desired(op.spec, op.observed.raw_entry) else "DRIFT"
+        )
+    return _map_operation_to_status_pure(op)
 
 
 def evaluate_spec_status(

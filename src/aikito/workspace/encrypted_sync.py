@@ -15,7 +15,7 @@ from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import replace
 
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from . import remote_limits
 from .device_keys import DeviceKeyStore
 from .encrypted_discovery import (
@@ -40,7 +40,7 @@ from .payload_io import capture_resources
 from .reconcile_budget import fetch_response_size
 from .recovery_codes import save_recovery_code
 from .remote_binding import load_remote_binding
-from .remote_factory import BoundRemoteReader, _open_remote
+from .remote_client import BoundRemoteReader, open_remote as _open_remote
 from .remote_format import (
     FORMAT_RESOURCE_ID,
     require_encrypted_snapshot,

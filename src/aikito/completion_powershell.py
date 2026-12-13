@@ -8,7 +8,7 @@ argparse reflection schema.
 import argparse
 import json
 
-from .completion import _get_schema
+from .completion_schema import get_cli_schema as _get_schema
 
 
 def generate_powershell(parser: argparse.ArgumentParser | None = None) -> str:

@@ -1,6 +1,7 @@
 """Command line interface argument parsing and grammar definitions for Aikito."""
 
 import argparse
+from importlib import import_module
 import os
 import sys
 from pathlib import Path
@@ -77,26 +78,42 @@ class AikitoArgumentParser(argparse.ArgumentParser):
         return formatter.format_help()
 
 
-def _get_handlers(handlers: dict[str, Any] | None = None) -> dict[str, Any]:
-    if handlers is not None:
-        return handlers
-    from . import cli
-    from .remote_claim_cli import cmd_remote_claim
-    from .remote_cli import (
-        cmd_remote_bind,
-        cmd_remote_credential,
-        cmd_remote_restart,
-        cmd_remote_start,
-        cmd_remote_status,
-        cmd_remote_stop,
-        cmd_remote_sync,
-        cmd_remote_unbind,
-        cmd_remote_watch,
-    )
-    from .remote_key_cli import cmd_remote_key
+class _LazyHandler:
+    """Deferred CLI command handler that imports its target only on call or comparison."""
 
-    resolved = {
-        name: getattr(cli, name)
+    __slots__ = ("module_name", "attr_name")
+
+    def __init__(self, module_name: str, attr_name: str) -> None:
+        self.module_name = module_name
+        self.attr_name = attr_name
+
+    @property
+    def __name__(self) -> str:
+        return self.attr_name
+
+    def resolve(self) -> Any:
+        return getattr(import_module(self.module_name, __package__), self.attr_name)
+
+    def __call__(self, args: argparse.Namespace) -> Any:
+        return self.resolve()(args)
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, _LazyHandler):
+            return (
+                self.module_name == other.module_name
+                and self.attr_name == other.attr_name
+            )
+        if callable(other):
+            return self.resolve() == other
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"<LazyHandler {self.module_name}:{self.attr_name}>"
+
+
+_HANDLER_SPECS: dict[str, tuple[str, str]] = {
+    **{
+        name: (".cli", name)
         for name in (
             "cmd_add_mcp",
             "cmd_add_skill",
@@ -128,33 +145,52 @@ def _get_handlers(handlers: dict[str, Any] | None = None) -> dict[str, Any]:
             "cmd_rm_memory",
             "cmd_rm_skill",
             "cmd_rm_subagent",
-            "cmd_show_inbox",
+            "cmd_status",
+            "cmd_subagent_sync",
+            "cmd_sync_all",
+            "cmd_web",
+        )
+    },
+    **{
+        name: (".cli_show", name)
+        for name in (
             "cmd_show_global",
+            "cmd_show_inbox",
             "cmd_show_instructions",
             "cmd_show_mcp",
             "cmd_show_memory",
             "cmd_show_project",
             "cmd_show_skill",
             "cmd_show_subagents",
-            "cmd_status",
-            "cmd_subagent_sync",
-            "cmd_sync_all",
-            "cmd_version",
-            "cmd_web",
         )
+    },
+    "cmd_version": (".update_notifier", "cmd_version"),
+    "cmd_remote_claim": (".remote_claim_cli", "cmd_remote_claim"),
+    "cmd_remote_key": (".remote_key_cli", "cmd_remote_key"),
+    **{
+        name: (".remote_cli", name)
+        for name in (
+            "cmd_remote_bind",
+            "cmd_remote_credential",
+            "cmd_remote_restart",
+            "cmd_remote_start",
+            "cmd_remote_status",
+            "cmd_remote_stop",
+            "cmd_remote_sync",
+            "cmd_remote_unbind",
+            "cmd_remote_watch",
+        )
+    },
+}
+
+
+def _get_handlers(handlers: dict[str, Any] | None = None) -> dict[str, Any]:
+    if handlers is not None:
+        return handlers
+    return {
+        name: _LazyHandler(module_name, attr_name)
+        for name, (module_name, attr_name) in _HANDLER_SPECS.items()
     }
-    resolved["cmd_remote_claim"] = cmd_remote_claim
-    resolved["cmd_remote_key"] = cmd_remote_key
-    resolved["cmd_remote_bind"] = cmd_remote_bind
-    resolved["cmd_remote_credential"] = cmd_remote_credential
-    resolved["cmd_remote_restart"] = cmd_remote_restart
-    resolved["cmd_remote_start"] = cmd_remote_start
-    resolved["cmd_remote_status"] = cmd_remote_status
-    resolved["cmd_remote_stop"] = cmd_remote_stop
-    resolved["cmd_remote_sync"] = cmd_remote_sync
-    resolved["cmd_remote_unbind"] = cmd_remote_unbind
-    resolved["cmd_remote_watch"] = cmd_remote_watch
-    return resolved
 
 
 def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentParser:

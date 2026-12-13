@@ -11,18 +11,12 @@ import errno
 import json
 import os
 import shutil
-import stat
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from ..compat import (
-    is_reparse_point,
-    secure_directory_permissions,
-    secure_file_permissions,
-)
-from ..init import is_recognized_workspace
+from ..naming import is_recognized_workspace
 from .resources import (
     WorkspaceResourceError,
     fingerprint_resource,
@@ -34,10 +28,16 @@ from .skill_metadata import (
     read_executable_metadata,
     write_executable_metadata,
 )
-
-
-class WorkspaceCoreError(ValueError):
-    """A resource or transaction cannot be handled safely."""
+from .tx_state import (
+    WorkspaceCoreError as WorkspaceCoreError,
+    _journal_path,
+    _secure_dir,
+    _state_dir,
+    atomic_text as atomic_text,
+    atomic_unlink as atomic_unlink,
+    entry_type as entry_type,
+    pending_kinds as pending_kinds,
+)
 
 
 @dataclass(frozen=True)
@@ -113,22 +113,6 @@ def validate_resource_path(
     return relative
 
 
-def entry_type(path: Path) -> str:
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        return "missing"
-    except OSError:
-        return "unsafe"
-    if stat.S_ISLNK(mode) or is_reparse_point(path):
-        return "unsafe"
-    if stat.S_ISREG(mode):
-        return "file"
-    if stat.S_ISDIR(mode):
-        return "directory"
-    return "unsafe"
-
-
 def require_ancestors(
     root: Path, relative: Path, *, allow_missing: bool = False
 ) -> None:
@@ -155,59 +139,6 @@ def version_at(
         return Version(kind, fingerprint_resource(target, kind))
     except WorkspaceResourceError as exc:
         raise WorkspaceCoreError(str(exc)) from exc
-
-
-def _secure_dir(path: Path) -> None:
-    if entry_type(path) == "missing":
-        path.mkdir(mode=0o700)
-        if not secure_directory_permissions(path):
-            raise WorkspaceCoreError(f"Cannot secure directory: {path}")
-    elif entry_type(path) != "directory":
-        raise WorkspaceCoreError(f"Unsafe directory: {path}")
-
-
-def _state_dir(root: Path, create: bool) -> Path | None:
-    current = root
-    for part in (".local", "state", "aikito", "workspace-transactions"):
-        current /= part
-        if entry_type(current) == "missing" and not create:
-            return None
-        _secure_dir(current)
-    return current
-
-
-def _fsync_dir(path: Path) -> None:
-    if os.name != "nt":
-        descriptor = os.open(path, os.O_RDONLY)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
-
-
-def atomic_text(path: Path, content: str) -> None:
-    """Replace a private state file after syncing its content and directory."""
-    _secure_dir(path.parent)
-    temporary = path.with_name(f".{path.name}-{uuid.uuid4().hex}")
-    try:
-        with temporary.open("x", encoding="utf-8", newline="") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        if not secure_file_permissions(temporary):
-            raise WorkspaceCoreError(f"Cannot secure state file: {temporary}")
-        os.replace(temporary, path)
-        _fsync_dir(path.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def atomic_unlink(path: Path) -> None:
-    """Durably clear private state; callers validate the path and hold its lock."""
-    if entry_type(path) not in ("file", "missing"):
-        raise WorkspaceCoreError("Unsafe state file for removal")
-    path.unlink(missing_ok=True)
-    _fsync_dir(path.parent)
 
 
 def _copy_resource(source: Path, dest: Path, kind: str) -> None:
@@ -255,11 +186,6 @@ def _tx_dir(root: Path, txid: str, create: bool) -> Path:
     elif entry_type(tx) != "directory":
         raise WorkspaceCoreError(f"Missing transaction: {tx}")
     return tx
-
-
-def _journal_path(root: Path, create: bool = False) -> Path | None:
-    state = _state_dir(root, create)
-    return state / "pending.json" if state is not None else None
 
 
 def _state_path(root: Path, relative: str, policy: PathPolicy) -> Path:
@@ -423,26 +349,6 @@ def _read_journal(roots: tuple[Path, ...], policy: PathPolicy) -> dict | None:
 def has_pending(roots: tuple[Path, ...], *, policy: PathPolicy = PathPolicy()) -> bool:
     """Report an unfinished or not yet cleaned transaction without writing."""
     return _read_journal(roots, policy) is not None
-
-
-def pending_kinds(roots: tuple[Path, ...]) -> frozenset[str]:
-    """Return resource kinds in an unfinished transaction without writing."""
-    kinds: set[str] = set()
-    for root in roots:
-        path = _journal_path(root)
-        if path is None or entry_type(path) == "missing":
-            continue
-        if entry_type(path) != "file":
-            raise WorkspaceCoreError(f"Unsafe journal: {path}")
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            changes = data["changes"]
-            if not isinstance(changes, list):
-                raise ValueError("Invalid journal changes")
-            kinds.update(item["kind"] for item in changes)
-        except (OSError, KeyError, TypeError, ValueError) as exc:
-            raise WorkspaceCoreError(f"Invalid workspace journal: {path}") from exc
-    return frozenset(kinds)
 
 
 def _fingerprint_private(path: Path, kind: str) -> str | None:

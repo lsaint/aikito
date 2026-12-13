@@ -21,8 +21,8 @@ from pathlib import Path
 from ..compat import is_windows
 from ..config import get_inbox_path
 from ..git_ops import AutoCommitResult, auto_commit_synced_paths
-from ..init import is_recognized_workspace
-from ..skill_state import WorkspaceWriterLock
+from ..naming import is_recognized_workspace
+from ..writer_lock import WorkspaceWriterLock
 from . import remote_limits
 from .commit_recovery import recover_pending
 from .merge import compare

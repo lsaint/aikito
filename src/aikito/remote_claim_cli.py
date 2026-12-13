@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .init import is_recognized_workspace
+from .naming import is_recognized_workspace
 from .workspace.remote_claim import RemoteClaimError, claim_bound_store
 
 

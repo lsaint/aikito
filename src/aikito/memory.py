@@ -9,7 +9,10 @@ import sys
 from pathlib import Path
 from typing import List, NamedTuple, Optional
 
-NAME_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+from .naming import (
+    NAME_PATTERN as NAME_PATTERN,
+    validate_memory_name as validate_memory_name,
+)
 
 
 class MemoryFileItem:
@@ -59,31 +62,6 @@ class RemoveResult(NamedTuple):
     scope: str
     stem: str
     inbound_references: List[InboundReference]
-
-
-def validate_memory_name(name: str) -> Optional[str]:
-    """Validate memory note name conforms to kebab-case alphanumeric naming and length <= 50."""
-    if not name or not isinstance(name, str) or not name.strip():
-        return "Memory note name cannot be empty."
-
-    name_clean = name.strip()
-    if (
-        "/" in name_clean
-        or "\\" in name_clean
-        or "\0" in name_clean
-        or ".." in name_clean
-    ):
-        return f"Invalid memory note name '{name}'. Path separators and traversals are not allowed."
-
-    if len(name_clean) > 50:
-        return f"Invalid memory note name '{name}'. Length must be at most 50 characters (got {len(name_clean)})."
-
-    if not NAME_PATTERN.fullmatch(name_clean):
-        return (
-            f"Invalid memory note name '{name}'. "
-            f"Must be kebab-case (lowercase alphanumeric characters separated by hyphens, e.g. 'payment-idempotency')."
-        )
-    return None
 
 
 def extract_note_title(note_path: Path) -> str:

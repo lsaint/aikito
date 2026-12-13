@@ -5,8 +5,11 @@ Handles memory, skills, MCP configs, and .agents runtime directory synchronizati
 Supports sync_mode: 'link' (symlinks) or 'copy' (file/directory copy).
 """
 
+from __future__ import annotations
+
 import argparse
 import errno
+from importlib import import_module
 import json
 import os
 import shutil
@@ -15,141 +18,174 @@ import sys
 import tomllib
 from collections import Counter
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import TYPE_CHECKING, Any, List, Optional
 
 from . import __version__
-from .add import add_mcp, add_skill, add_subagent
-from .remove import remove_mcp, remove_skill, remove_subagent
-from .agents import AgentRegistryError, load_agent_definitions
-from .adopt import (
-    apply_adopt_skips,
-    build_adopt_plan,
-    execute_adoption,
-    summarize_adopt_plan,
-)
-from .bundled_skills import (
-    outdated_bundled_skills,
-    print_bundled_skill_notice,
-)
 from .cli_parser import (
     build_parser,
     resolve_color_flags,
-)
-from .cli_show import (
-    print_project_approval_notice,
-    print_global_approval_notice,
-    cmd_show_project as cmd_show_project,
-    cmd_show_global as cmd_show_global,
-    cmd_show_skill as cmd_show_skill,
-    cmd_show_instructions as cmd_show_instructions,
-    cmd_show_mcp as cmd_show_mcp,
-    cmd_show_subagents as cmd_show_subagents,
-    cmd_show_inbox as cmd_show_inbox,
-    cmd_show_memory as cmd_show_memory,
-)
-from .diff import (
-    collect_drift_diffs,
-    filter_drift_diffs,
-    render_drift_diffs,
-    render_drift_index,
-    render_project_drift_index,
-)
-from .doctor import run_doctor, run_doctor_fixes
-from .global_skills import (
-    execute_global_skills,
-)
-from .init import init_project, init_workspace, is_recognized_workspace
-from .maintain import MemoryMaintenanceError, run_memory_maintenance
-from .resolve import (
-    ProjectContextConflictError,
-    SkillTargetConflictError,
-    detect_current_project,
-    open_in_editor,
-    resolve_instruction_target,
-    resolve_mcp_target_for_command,
-    resolve_skill_target_for_command,
-    resolve_subagent_target_for_command,
-)
-from .project_sync import (
-    sync_project,
-)
-from .workspace.sync import (
-    GlobalSyncExecutionResult,
-    build_global_sync_plan,
-    build_workspace_sync_plan,
-    execute_global_sync_plan,
-    execute_workspace_sync_plan,
-)
-from .memory import (
-    MemoryTargetConflictError,
-    remove_memory_note,
-    rename_memory_note,
-    resolve_memory_target_for_command,
-    validate_memory_name,
-)
-from .instructions import (
-    execute_instruction_plan,
-)
-from .mcp import (
-    MCPConfigError,
-    authenticate_mcp,
-    build_mcp_plan,
-    sync_mcp_configs,
-)
-from .templating import TemplateError, detect_existing_agents
-from .project_config import resolve_project_binding
-
-from .config import get_inbox_path
-from .inbox import (
-    InboxTargetConflictError,
-    remove_inbox_note,
-    resolve_inbox_target_for_command,
-)
-from .render import (
-    DoctorReport,
-    render_doctor_report,
-    render_status_report,
-    render_workspace_sync_plan,
-)
-from .status import get_status_report_data
-from .subagent import (
-    SubagentConfigError,
-    build_subagent_plan,
-    sync_subagent_configs,
 )
 from .compat import (
     init_console_encoding,
     require_symlink_support,
     resolve_executable,
 )
-
-from .web_console import serve_console
-
-from .completion import (
-    generate_bash,
-    generate_fish,
-    generate_powershell,
-    generate_zsh,
-    get_candidates,
+from .naming import is_recognized_workspace, validate_memory_name
+from .workspace.layout import (
+    WorkspaceLayoutError,
+    require_current_layout,
 )
-from .update_notifier import check_and_notify_update, cmd_version as cmd_version
 from .workspace.paths import (
     persist_workspace,
     resolve_workspace,
     resolve_workspace_with_source,
 )
-from .workspace.layout import (
-    WorkspaceLayoutError,
-    apply_migration,
-    build_migration_plan,
-    migration_path_policy,
-    require_current_layout,
+
+if TYPE_CHECKING:
+    from .render import DoctorReport
+    from .workspace.sync import GlobalSyncExecutionResult
+
+_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
+    "add_mcp": (".add", "add_mcp"),
+    "add_skill": (".add", "add_skill"),
+    "add_subagent": (".add", "add_subagent"),
+    "remove_mcp": (".remove", "remove_mcp"),
+    "remove_skill": (".remove", "remove_skill"),
+    "remove_subagent": (".remove", "remove_subagent"),
+    "AgentRegistryError": (".agents", "AgentRegistryError"),
+    "load_agent_definitions": (".agents", "load_agent_definitions"),
+    "apply_adopt_skips": (".adopt", "apply_adopt_skips"),
+    "build_adopt_plan": (".adopt", "build_adopt_plan"),
+    "execute_adoption": (".adopt", "execute_adoption"),
+    "summarize_adopt_plan": (".adopt", "summarize_adopt_plan"),
+    "outdated_bundled_skills": (".bundled_skills", "outdated_bundled_skills"),
+    "print_bundled_skill_notice": (".bundled_skills", "print_bundled_skill_notice"),
+    "print_project_approval_notice": (".cli_show", "print_project_approval_notice"),
+    "print_global_approval_notice": (".cli_show", "print_global_approval_notice"),
+    "cmd_show_global": (".cli_show", "cmd_show_global"),
+    "cmd_show_inbox": (".cli_show", "cmd_show_inbox"),
+    "cmd_show_instructions": (".cli_show", "cmd_show_instructions"),
+    "cmd_show_mcp": (".cli_show", "cmd_show_mcp"),
+    "cmd_show_memory": (".cli_show", "cmd_show_memory"),
+    "cmd_show_project": (".cli_show", "cmd_show_project"),
+    "cmd_show_skill": (".cli_show", "cmd_show_skill"),
+    "cmd_show_subagents": (".cli_show", "cmd_show_subagents"),
+    "collect_drift_diffs": (".diff", "collect_drift_diffs"),
+    "filter_drift_diffs": (".diff", "filter_drift_diffs"),
+    "render_drift_diffs": (".diff", "render_drift_diffs"),
+    "render_drift_index": (".diff", "render_drift_index"),
+    "render_project_drift_index": (".diff", "render_project_drift_index"),
+    "run_doctor": (".doctor", "run_doctor"),
+    "run_doctor_fixes": (".doctor", "run_doctor_fixes"),
+    "execute_global_skills": (".global_skills", "execute_global_skills"),
+    "init_project": (".init", "init_project"),
+    "init_workspace": (".init", "init_workspace"),
+    "MemoryMaintenanceError": (".maintain", "MemoryMaintenanceError"),
+    "run_memory_maintenance": (".maintain", "run_memory_maintenance"),
+    "ProjectContextConflictError": (".resolve", "ProjectContextConflictError"),
+    "SkillTargetConflictError": (".resolve", "SkillTargetConflictError"),
+    "detect_current_project": (".resolve", "detect_current_project"),
+    "open_in_editor": (".resolve", "open_in_editor"),
+    "resolve_instruction_target": (".resolve", "resolve_instruction_target"),
+    "resolve_mcp_target_for_command": (".resolve", "resolve_mcp_target_for_command"),
+    "resolve_skill_target_for_command": (
+        ".resolve",
+        "resolve_skill_target_for_command",
+    ),
+    "resolve_subagent_target_for_command": (
+        ".resolve",
+        "resolve_subagent_target_for_command",
+    ),
+    "sync_project": (".project_sync", "sync_project"),
+    "GlobalSyncExecutionResult": (".workspace.sync", "GlobalSyncExecutionResult"),
+    "build_global_sync_plan": (".workspace.sync", "build_global_sync_plan"),
+    "build_workspace_sync_plan": (".workspace.sync", "build_workspace_sync_plan"),
+    "execute_global_sync_plan": (".workspace.sync", "execute_global_sync_plan"),
+    "execute_workspace_sync_plan": (".workspace.sync", "execute_workspace_sync_plan"),
+    "MemoryTargetConflictError": (".memory", "MemoryTargetConflictError"),
+    "remove_memory_note": (".memory", "remove_memory_note"),
+    "rename_memory_note": (".memory", "rename_memory_note"),
+    "resolve_memory_target_for_command": (
+        ".memory",
+        "resolve_memory_target_for_command",
+    ),
+    "execute_instruction_plan": (".instructions", "execute_instruction_plan"),
+    "MCPConfigError": (".mcp", "MCPConfigError"),
+    "authenticate_mcp": (".mcp", "authenticate_mcp"),
+    "build_mcp_plan": (".mcp", "build_mcp_plan"),
+    "sync_mcp_configs": (".mcp", "sync_mcp_configs"),
+    "TemplateError": (".templating", "TemplateError"),
+    "detect_existing_agents": (".templating", "detect_existing_agents"),
+    "resolve_project_binding": (".project_config", "resolve_project_binding"),
+    "get_inbox_path": (".config", "get_inbox_path"),
+    "InboxTargetConflictError": (".inbox", "InboxTargetConflictError"),
+    "remove_inbox_note": (".inbox", "remove_inbox_note"),
+    "resolve_inbox_target_for_command": (
+        ".inbox",
+        "resolve_inbox_target_for_command",
+    ),
+    "DoctorReport": (".render", "DoctorReport"),
+    "render_doctor_report": (".render", "render_doctor_report"),
+    "render_status_report": (".render", "render_status_report"),
+    "render_workspace_sync_plan": (".render", "render_workspace_sync_plan"),
+    "get_status_report_data": (".status", "get_status_report_data"),
+    "SubagentConfigError": (".subagent", "SubagentConfigError"),
+    "build_subagent_plan": (".subagent", "build_subagent_plan"),
+    "sync_subagent_configs": (".subagent", "sync_subagent_configs"),
+    "serve_console": (".web_console", "serve_console"),
+    "generate_bash": (".completion", "generate_bash"),
+    "generate_fish": (".completion", "generate_fish"),
+    "generate_powershell": (".completion", "generate_powershell"),
+    "generate_zsh": (".completion", "generate_zsh"),
+    "get_candidates": (".completion", "get_candidates"),
+    "check_and_notify_update": (".update_notifier", "check_and_notify_update"),
+    "cmd_version": (".update_notifier", "cmd_version"),
+    "apply_migration": (".workspace.layout_migration", "apply_migration"),
+    "build_migration_plan": (".workspace.layout_migration", "build_migration_plan"),
+    "migration_path_policy": (".workspace.layout_migration", "migration_path_policy"),
+    "WorkspaceImportError": (".workspace.importing", "WorkspaceImportError"),
+    "run_workspace_import": (".workspace.importing", "run_workspace_import"),
+    "is_shared_resource": (".workspace.resources", "is_shared_resource"),
+}
+
+_USER_FACING_ERROR_SPECS: tuple[tuple[str, str], ...] = (
+    ("aikito.agents", "AgentRegistryError"),
+    ("aikito.mcp.model", "MCPConfigError"),
+    ("aikito.subagent_adapters", "SubagentConfigError"),
+    ("aikito.templating", "TemplateError"),
+    ("aikito.maintain", "MemoryMaintenanceError"),
+    ("aikito.resolve", "SkillTargetConflictError"),
+    ("aikito.inbox", "InboxTargetConflictError"),
+    ("aikito.memory", "MemoryTargetConflictError"),
+    ("aikito.workspace.layout", "WorkspaceLayoutError"),
+    ("aikito.workspace.importing", "WorkspaceImportError"),
 )
-from .workspace.importing import (
-    WorkspaceImportError,
-    run_workspace_import,
-)
-from .workspace.resources import is_shared_resource
+
+
+def __getattr__(name: str) -> Any:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module_name, attr_name = target
+    value = getattr(import_module(module_name, __package__), attr_name)
+    globals()[name] = value
+    return value
+
+
+def _lazy_attr(name: str) -> Any:
+    if name in globals():
+        return globals()[name]
+    return __getattr__(name)
+
+
+def _is_user_facing_error(exc: BaseException) -> bool:
+    for module_name, class_name in _USER_FACING_ERROR_SPECS:
+        mod = sys.modules.get(module_name)
+        if mod is not None:
+            exc_type = getattr(mod, class_name, None)
+            if isinstance(exc_type, type) and isinstance(exc, exc_type):
+                return True
+    return False
 
 
 def get_aikito_dir() -> Path:
@@ -162,9 +198,13 @@ def get_agents_dir() -> Path:
 
 def cmd_migrate_workspace_resources(args: argparse.Namespace) -> None:
     """Preview or apply the required workspace resource layout migration."""
+    apply_migration = _lazy_attr("apply_migration")
+    build_migration_plan = _lazy_attr("build_migration_plan")
+    migration_path_policy = _lazy_attr("migration_path_policy")
+
     if not args.dry_run:
-        from .skill_state import WorkspaceWriterLock
         from .workspace.transactions import recover
+        from .writer_lock import WorkspaceWriterLock
 
         with WorkspaceWriterLock(Path.home()):
             if recover((get_aikito_dir(),), policy=migration_path_policy()):
@@ -191,6 +231,11 @@ def cmd_migrate_workspace_resources(args: argparse.Namespace) -> None:
 
 def cmd_import_workspace(args: argparse.Namespace) -> None:
     """Preview or import canonical resources into the active workspace."""
+    WorkspaceImportError = _lazy_attr("WorkspaceImportError")
+    is_shared_resource = _lazy_attr("is_shared_resource")
+    resolve_project_binding = _lazy_attr("resolve_project_binding")
+    run_workspace_import = _lazy_attr("run_workspace_import")
+
     keep = set(getattr(args, "keep_target", ()))
     take = set(getattr(args, "take_source", ()))
     if keep & take:
@@ -302,6 +347,12 @@ def sync_global_resources(
     dry_run: bool = False,
 ) -> GlobalSyncExecutionResult:
     """Synchronize global resources (skills and instructions) via workspace_sync."""
+    GlobalSyncExecutionResult = _lazy_attr("GlobalSyncExecutionResult")
+    build_global_sync_plan = _lazy_attr("build_global_sync_plan")
+    execute_global_sync_plan = _lazy_attr("execute_global_sync_plan")
+    load_agent_definitions = _lazy_attr("load_agent_definitions")
+    outdated_bundled_skills = _lazy_attr("outdated_bundled_skills")
+
     container_path = get_agents_dir() / "skills"
     plan = build_global_sync_plan(
         aikito_dir,
@@ -368,8 +419,8 @@ def sync_global_resources(
         aikito_dir,
         home,
         dry_run=dry_run,
-        execute_global_skills_fn=execute_global_skills,
-        execute_instruction_plan_fn=execute_instruction_plan,
+        execute_global_skills_fn=_lazy_attr("execute_global_skills"),
+        execute_instruction_plan_fn=_lazy_attr("execute_instruction_plan"),
     )
 
     global_instruction_source = aikito_dir / "global" / "AGENTS.md"
@@ -452,7 +503,7 @@ def sync_project_by_name(
     force: bool = False,
     on_drift: Optional[str] = None,
 ) -> bool:
-    from .compat import require_symlink_support
+    sync_project = _lazy_attr("sync_project")
 
     require_symlink_support()
     # Path registration is handled atomically by the CAS mechanism inside sync_project.
@@ -494,6 +545,9 @@ def cmd_project_sync(args: argparse.Namespace) -> None:
 
     raw_names = args.project_name
     if not raw_names or raw_names == ".":
+        ProjectContextConflictError = _lazy_attr("ProjectContextConflictError")
+        detect_current_project = _lazy_attr("detect_current_project")
+
         try:
             detected = detect_current_project(aikito_dir, Path.cwd(), home)
         except ProjectContextConflictError as exc:
@@ -549,7 +603,7 @@ def _sync_project_active_entries(
     dry_run: bool,
     force: bool,
 ) -> bool:
-    from .compat import require_symlink_support
+    sync_project = _lazy_attr("sync_project")
 
     require_symlink_support()
     return sync_project(
@@ -562,6 +616,9 @@ def _sync_project_active_entries(
 
 
 def cmd_mcp_sync(args: argparse.Namespace) -> None:
+    MCPConfigError = _lazy_attr("MCPConfigError")
+    sync_mcp_configs = _lazy_attr("sync_mcp_configs")
+
     try:
         success = sync_mcp_configs(
             aikito_dir=get_aikito_dir(),
@@ -577,6 +634,9 @@ def cmd_mcp_sync(args: argparse.Namespace) -> None:
 
 
 def cmd_mcp_auth(args: argparse.Namespace) -> None:
+    MCPConfigError = _lazy_attr("MCPConfigError")
+    authenticate_mcp = _lazy_attr("authenticate_mcp")
+
     try:
         success = authenticate_mcp(
             aikito_dir=get_aikito_dir(),
@@ -592,6 +652,9 @@ def cmd_mcp_auth(args: argparse.Namespace) -> None:
 
 
 def cmd_subagent_sync(args: argparse.Namespace) -> None:
+    SubagentConfigError = _lazy_attr("SubagentConfigError")
+    sync_subagent_configs = _lazy_attr("sync_subagent_configs")
+
     try:
         success = sync_subagent_configs(
             aikito_dir=get_aikito_dir(),
@@ -608,6 +671,12 @@ def cmd_subagent_sync(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_all(args: argparse.Namespace) -> None:
+    build_mcp_plan = _lazy_attr("build_mcp_plan")
+    build_subagent_plan = _lazy_attr("build_subagent_plan")
+    build_workspace_sync_plan = _lazy_attr("build_workspace_sync_plan")
+    execute_workspace_sync_plan = _lazy_attr("execute_workspace_sync_plan")
+    render_workspace_sync_plan = _lazy_attr("render_workspace_sync_plan")
+
     require_symlink_support()
     aikito_dir = get_aikito_dir()
     home = Path.home()
@@ -635,6 +704,12 @@ def cmd_sync_all(args: argparse.Namespace) -> None:
 
 
 def cmd_status(args: argparse.Namespace) -> None:
+    get_status_report_data = _lazy_attr("get_status_report_data")
+    print_bundled_skill_notice = _lazy_attr("print_bundled_skill_notice")
+    print_global_approval_notice = _lazy_attr("print_global_approval_notice")
+    print_project_approval_notice = _lazy_attr("print_project_approval_notice")
+    render_status_report = _lazy_attr("render_status_report")
+
     aikito_dir, workspace_source = resolve_workspace_with_source(Path.home())
     home = Path.home()
     use_unicode, use_color = resolve_color_flags(args)
@@ -656,6 +731,8 @@ def cmd_status(args: argparse.Namespace) -> None:
 
 
 def cmd_web(args: argparse.Namespace) -> None:
+    serve_console = _lazy_attr("serve_console")
+
     try:
         serve_console(
             get_aikito_dir(),
@@ -717,6 +794,14 @@ def _parse_agent_resource_spec(
 
 
 def cmd_diff(args: argparse.Namespace) -> None:
+    ProjectContextConflictError = _lazy_attr("ProjectContextConflictError")
+    collect_drift_diffs = _lazy_attr("collect_drift_diffs")
+    detect_current_project = _lazy_attr("detect_current_project")
+    filter_drift_diffs = _lazy_attr("filter_drift_diffs")
+    render_drift_diffs = _lazy_attr("render_drift_diffs")
+    render_drift_index = _lazy_attr("render_drift_index")
+    render_project_drift_index = _lazy_attr("render_project_drift_index")
+
     aikito_dir = get_aikito_dir()
     home = Path.home()
     target = getattr(args, "diff_target", None)
@@ -844,6 +929,11 @@ def cmd_diff(args: argparse.Namespace) -> None:
 
 
 def cmd_init(args: argparse.Namespace) -> None:
+    build_adopt_plan = _lazy_attr("build_adopt_plan")
+    detect_existing_agents = _lazy_attr("detect_existing_agents")
+    init_workspace = _lazy_attr("init_workspace")
+    summarize_adopt_plan = _lazy_attr("summarize_adopt_plan")
+
     require_symlink_support()
     target = Path(args.workspace_path) if args.workspace_path else get_aikito_dir()
     existing_workspace = is_recognized_workspace(target.expanduser().resolve())
@@ -919,6 +1009,8 @@ def cmd_git(args: argparse.Namespace) -> None:
 
 
 def cmd_init_project(args: argparse.Namespace) -> None:
+    init_project = _lazy_attr("init_project")
+
     require_symlink_support()
     project_path = Path(args.project_path) if args.project_path else Path.cwd()
 
@@ -940,6 +1032,10 @@ def cmd_init_project(args: argparse.Namespace) -> None:
 
 
 def cmd_add_skill(args: argparse.Namespace) -> None:
+    ProjectContextConflictError = _lazy_attr("ProjectContextConflictError")
+    add_skill = _lazy_attr("add_skill")
+    detect_current_project = _lazy_attr("detect_current_project")
+
     aikito_dir = get_aikito_dir()
     home = Path.home()
     project_arg = getattr(args, "project", None)
@@ -981,6 +1077,8 @@ def cmd_add_skill(args: argparse.Namespace) -> None:
 
 
 def cmd_add_subagent(args: argparse.Namespace) -> None:
+    add_subagent = _lazy_attr("add_subagent")
+
     aikito_dir = get_aikito_dir()
     agents_list = None
     if getattr(args, "agents", None):
@@ -1000,6 +1098,8 @@ def cmd_add_subagent(args: argparse.Namespace) -> None:
 
 
 def cmd_add_mcp(args: argparse.Namespace) -> None:
+    add_mcp = _lazy_attr("add_mcp")
+
     aikito_dir = get_aikito_dir()
     agents_list = None
     if getattr(args, "agents", None):
@@ -1021,6 +1121,11 @@ def cmd_add_mcp(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_instructions(args: argparse.Namespace) -> None:
+    ProjectContextConflictError = _lazy_attr("ProjectContextConflictError")
+    detect_current_project = _lazy_attr("detect_current_project")
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_instruction_target = _lazy_attr("resolve_instruction_target")
+
     aikito_dir = get_aikito_dir()
     home = Path.home()
     target = getattr(args, "target", None)
@@ -1047,6 +1152,9 @@ def cmd_edit_instructions(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_skill(args: argparse.Namespace) -> None:
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_skill_target_for_command = _lazy_attr("resolve_skill_target_for_command")
+
     aikito_dir = get_aikito_dir()
     skill_file = resolve_skill_target_for_command(
         aikito_dir, args.target, operation="edit"
@@ -1055,6 +1163,11 @@ def cmd_edit_skill(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_subagent(args: argparse.Namespace) -> None:
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_subagent_target_for_command = _lazy_attr(
+        "resolve_subagent_target_for_command"
+    )
+
     aikito_dir = get_aikito_dir()
     subagent_file = resolve_subagent_target_for_command(
         aikito_dir, args.target, operation="edit"
@@ -1063,12 +1176,19 @@ def cmd_edit_subagent(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_mcp(args: argparse.Namespace) -> None:
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_mcp_target_for_command = _lazy_attr("resolve_mcp_target_for_command")
+
     aikito_dir = get_aikito_dir()
     mcp_file = resolve_mcp_target_for_command(aikito_dir, args.target, operation="edit")
     open_in_editor(mcp_file)
 
 
 def cmd_edit_inbox(args: argparse.Namespace) -> None:
+    get_inbox_path = _lazy_attr("get_inbox_path")
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_inbox_target_for_command = _lazy_attr("resolve_inbox_target_for_command")
+
     aikito_dir = get_aikito_dir()
     inbox_dir = get_inbox_path(aikito_dir)
     target_file = resolve_inbox_target_for_command(
@@ -1078,6 +1198,10 @@ def cmd_edit_inbox(args: argparse.Namespace) -> None:
 
 
 def cmd_rm_inbox(args: argparse.Namespace) -> None:
+    get_inbox_path = _lazy_attr("get_inbox_path")
+    remove_inbox_note = _lazy_attr("remove_inbox_note")
+    resolve_inbox_target_for_command = _lazy_attr("resolve_inbox_target_for_command")
+
     aikito_dir = get_aikito_dir()
     inbox_dir = get_inbox_path(aikito_dir)
     op = "remove" if getattr(args, "remove_target", None) else "rm"
@@ -1099,6 +1223,9 @@ def cmd_rm_inbox(args: argparse.Namespace) -> None:
 
 
 def cmd_edit_memory(args: argparse.Namespace) -> None:
+    open_in_editor = _lazy_attr("open_in_editor")
+    resolve_memory_target_for_command = _lazy_attr("resolve_memory_target_for_command")
+
     aikito_dir = get_aikito_dir()
     target_file = resolve_memory_target_for_command(
         aikito_dir, args.target, operation="edit"
@@ -1107,6 +1234,9 @@ def cmd_edit_memory(args: argparse.Namespace) -> None:
 
 
 def cmd_rename_memory(args: argparse.Namespace) -> None:
+    rename_memory_note = _lazy_attr("rename_memory_note")
+    resolve_memory_target_for_command = _lazy_attr("resolve_memory_target_for_command")
+
     aikito_dir = get_aikito_dir()
     new_name = args.new_name
 
@@ -1146,6 +1276,9 @@ def cmd_rename_memory(args: argparse.Namespace) -> None:
 
 
 def cmd_rm_memory(args: argparse.Namespace) -> None:
+    remove_memory_note = _lazy_attr("remove_memory_note")
+    resolve_memory_target_for_command = _lazy_attr("resolve_memory_target_for_command")
+
     aikito_dir = get_aikito_dir()
     target_file = resolve_memory_target_for_command(
         aikito_dir, args.target, operation="rm"
@@ -1179,6 +1312,8 @@ def cmd_rm_memory(args: argparse.Namespace) -> None:
 
 
 def cmd_rm_skill(args: argparse.Namespace) -> None:
+    remove_skill = _lazy_attr("remove_skill")
+
     aikito_dir = get_aikito_dir()
     project_arg = getattr(args, "project", None)
     projects = None
@@ -1197,6 +1332,8 @@ def cmd_rm_skill(args: argparse.Namespace) -> None:
 
 
 def cmd_rm_subagent(args: argparse.Namespace) -> None:
+    remove_subagent = _lazy_attr("remove_subagent")
+
     aikito_dir = get_aikito_dir()
     success = remove_subagent(
         aikito_dir=aikito_dir,
@@ -1209,6 +1346,8 @@ def cmd_rm_subagent(args: argparse.Namespace) -> None:
 
 
 def cmd_rm_mcp(args: argparse.Namespace) -> None:
+    remove_mcp = _lazy_attr("remove_mcp")
+
     aikito_dir = get_aikito_dir()
     success = remove_mcp(
         aikito_dir=aikito_dir,
@@ -1222,6 +1361,10 @@ def cmd_rm_mcp(args: argparse.Namespace) -> None:
 
 
 def cmd_adopt(args: argparse.Namespace) -> None:
+    apply_adopt_skips = _lazy_attr("apply_adopt_skips")
+    build_adopt_plan = _lazy_attr("build_adopt_plan")
+    execute_adoption = _lazy_attr("execute_adoption")
+
     target = Path(args.target) if args.target else get_aikito_dir()
     home = Path.home()
 
@@ -1243,6 +1386,11 @@ def cmd_adopt(args: argparse.Namespace) -> None:
 
 
 def cmd_doctor(args: argparse.Namespace) -> None:
+    print_bundled_skill_notice = _lazy_attr("print_bundled_skill_notice")
+    render_doctor_report = _lazy_attr("render_doctor_report")
+    run_doctor = _lazy_attr("run_doctor")
+    run_doctor_fixes = _lazy_attr("run_doctor_fixes")
+
     aikito_dir = get_aikito_dir()
     home = Path.home()
 
@@ -1322,6 +1470,12 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 
 def cmd_completion(args: argparse.Namespace) -> None:
     """Handle 'aikito completion <shell>' and 'aikito completion candidates <category>'."""
+    generate_bash = _lazy_attr("generate_bash")
+    generate_fish = _lazy_attr("generate_fish")
+    generate_powershell = _lazy_attr("generate_powershell")
+    generate_zsh = _lazy_attr("generate_zsh")
+    get_candidates = _lazy_attr("get_candidates")
+
     target = args.shell_or_sub
     if target == "candidates":
         root = get_aikito_dir()
@@ -1353,6 +1507,9 @@ def cmd_completion(args: argparse.Namespace) -> None:
 
 
 def cmd_maintain_memory(args: argparse.Namespace) -> None:
+    MemoryMaintenanceError = _lazy_attr("MemoryMaintenanceError")
+    run_memory_maintenance = _lazy_attr("run_memory_maintenance")
+
     try:
         returncode = run_memory_maintenance(
             get_aikito_dir(), args.target, args.agent, Path.cwd()
@@ -1381,20 +1538,6 @@ def main() -> None:
             ):
                 require_current_layout(root)
         args.func(args)
-    except (
-        AgentRegistryError,
-        MCPConfigError,
-        SubagentConfigError,
-        TemplateError,
-        MemoryMaintenanceError,
-        SkillTargetConflictError,
-        InboxTargetConflictError,
-        MemoryTargetConflictError,
-        WorkspaceLayoutError,
-        WorkspaceImportError,
-    ) as exc:
-        print(f"[ERROR] {exc}", file=sys.stderr)
-        sys.exit(1)
     except KeyboardInterrupt:
         print("\n[INFO] Operation aborted by user.", file=sys.stderr)
         sys.exit(130)
@@ -1406,6 +1549,9 @@ def main() -> None:
             pass
         sys.exit(0)
     except Exception as exc:
+        if _is_user_facing_error(exc):
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            sys.exit(1)
         if debug_mode:
             raise
         print(f"[ERROR] An unexpected error occurred: {exc}", file=sys.stderr)
@@ -1414,14 +1560,20 @@ def main() -> None:
         )
         sys.exit(1)
 
-    try:
-        check_and_notify_update(
-            aikito_dir=get_aikito_dir(),
-            command=getattr(args, "command", None),
-            args=args,
-        )
-    except Exception:
-        pass
+    command = getattr(args, "command", None)
+    if (
+        "check_and_notify_update" in globals()
+        or os.environ.get("AIKITO_FORCE_UPDATE_CHECK") == "1"
+        or (sys.stderr.isatty() and command not in ("completion", "path", "git"))
+    ):
+        try:
+            _lazy_attr("check_and_notify_update")(
+                aikito_dir=get_aikito_dir(),
+                command=command,
+                args=args,
+            )
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

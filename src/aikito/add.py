@@ -6,7 +6,6 @@ Provides lightweight canonical skeleton creation and registration for skills, su
 from dataclasses import dataclass, field
 import io
 import json
-import re
 import shutil
 import sys
 import tempfile
@@ -21,8 +20,12 @@ from .frontmatter import (
     _parse_markdown_frontmatter,
     _update_markdown_frontmatter,
 )
+from .naming import (
+    NAME_PATTERN as NAME_PATTERN,
+    validate_resource_name as validate_resource_name,
+)
 from .project_sync import sync_project
-from .skill_state import WorkspaceWriterLock
+from .writer_lock import WorkspaceWriterLock
 from .agents import load_agent_definitions
 from .subagent_adapters import get_subagent_adapter
 from .templating import BUNDLED_SKILL_NAMES
@@ -35,8 +38,6 @@ from .toml_edit import (
 from .workspace.sync import sync_global_resources
 
 
-NAME_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
-
 DEFAULT_SUBAGENT_AGENTS = ["codex", "claude-code", "agy", "github-copilot"]
 DEFAULT_MCP_AGENTS = [
     "codex",
@@ -46,28 +47,6 @@ DEFAULT_MCP_AGENTS = [
     "github-copilot",
     "pi",
 ]
-
-
-def validate_resource_name(name: str, resource_type: str) -> Optional[str]:
-    """Validate resource name conforms to kebab-case alphanumeric naming."""
-    if not name or not isinstance(name, str) or not name.strip():
-        return f"{resource_type.capitalize()} name cannot be empty."
-
-    name_clean = name.strip()
-    if (
-        "/" in name_clean
-        or "\\" in name_clean
-        or "\0" in name_clean
-        or ".." in name_clean
-    ):
-        return f"Invalid {resource_type} name '{name}'. Path separators and traversals are not allowed."
-
-    if not NAME_PATTERN.fullmatch(name_clean):
-        return (
-            f"Invalid {resource_type} name '{name}'. "
-            f"Must be kebab-case (lowercase alphanumeric characters separated by hyphens, e.g. 'my-{resource_type}')."
-        )
-    return None
 
 
 def _check_workspace_initialized(aikito_dir: Path) -> Optional[str]:

@@ -8,10 +8,20 @@ from ..model import MCPConfigError
 from ...toml_edit import remove_table, table_subtree_span
 
 
-def get_toml_server(text: str, server_name: str) -> dict[str, Any] | None:
-    from .jsonc import _load_document
+def _load_toml_document(text: str) -> dict[str, Any]:
+    if not text.strip():
+        return {}
+    try:
+        document = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise MCPConfigError(f"Invalid Codex TOML config: {exc}") from exc
+    if not isinstance(document, dict):
+        raise MCPConfigError("Codex TOML config root must be an object")
+    return document
 
-    document = _load_document("toml", text)
+
+def get_toml_server(text: str, server_name: str) -> dict[str, Any] | None:
+    document = _load_toml_document(text)
     server = document.get("mcp_servers", {}).get(server_name)
     if server is None:
         return None

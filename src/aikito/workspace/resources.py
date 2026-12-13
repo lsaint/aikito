@@ -21,14 +21,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..add import validate_resource_name
 from ..compat import is_reparse_point, is_windows
 from ..config import LEGACY_DEFAULT_INBOX_PATH, get_inbox_path, load_workspace_config
 from ..diagnostics import Finding
-from ..init import _validate_project_name, is_recognized_workspace
-from ..memory import validate_memory_name
+from ..naming import (
+    SUBAGENT_NAME_PATTERN,
+    is_recognized_workspace,
+    validate_memory_name,
+    validate_project_name as _validate_project_name,
+    validate_resource_name,
+)
 from ..project_config import get_project_candidate_paths, project_sync_trigger
-from ..subagent import SUBAGENT_NAME_PATTERN
 from ..templating import BUNDLED_SKILL_NAMES
 from .layout import (
     WorkspaceLayoutError,

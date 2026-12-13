@@ -17,11 +17,15 @@ from pathlib import Path
 from typing import List
 
 
+from .completion_powershell import generate_powershell as generate_powershell
+from .completion_schema import (
+    extract_cli_schema as extract_cli_schema,
+    get_cli_schema as _get_schema,
+)
 from .config import get_inbox_path
 from .inbox import find_inbox_files
 from .memory import find_memory_files
-from .project import resolve_project_binding
-from .status import collect_skills_rows
+from .project_config import resolve_project_binding
 
 
 # ---------------------------------------------------------------------------
@@ -43,6 +47,8 @@ def list_projects(aikito_dir: Path) -> List[str]:
 
 def list_skills(aikito_dir: Path) -> List[str]:
     """Return sorted list of skill names collected from workspace and project configs."""
+    from .status import collect_skills_rows
+
     rows = collect_skills_rows(aikito_dir)
     return sorted(set(r.skill_name for r in rows))
 
@@ -198,62 +204,6 @@ def get_candidates(
 # ---------------------------------------------------------------------------
 # Shell completion script generators (reflection-based from ArgumentParser)
 # ---------------------------------------------------------------------------
-
-
-def extract_cli_schema(parser: argparse.ArgumentParser) -> dict:
-    """Reflect command structure, aliases, and flags from ArgumentParser."""
-
-    def get_flags(p: argparse.ArgumentParser) -> List[str]:
-        flags = []
-        for action in p._actions:
-            for opt in action.option_strings:
-                flags.append(opt)
-        return sorted(flags)
-
-    def get_subparser_action(p: argparse.ArgumentParser):
-        for action in p._actions:
-            if isinstance(action, argparse._SubParsersAction):
-                return action
-        return None
-
-    top_flags = get_flags(parser)
-    commands: dict[str, dict] = {}
-
-    sub_action = get_subparser_action(parser)
-    if sub_action:
-        for cmd_name, subp in sub_action.choices.items():
-            cmd_flags = get_flags(subp)
-            sub_commands: dict[str, dict] = {}
-            child_sub_action = get_subparser_action(subp)
-            if child_sub_action:
-                for sub_name, child_p in child_sub_action.choices.items():
-                    sub_commands[sub_name] = {
-                        "flags": get_flags(child_p),
-                    }
-            commands[cmd_name] = {
-                "flags": cmd_flags,
-                "subcommands": sub_commands,
-            }
-
-    return {
-        "flags": top_flags,
-        "commands": commands,
-    }
-
-
-def _get_schema(parser: argparse.ArgumentParser | None = None) -> dict:
-    """Retrieve CLI schema from provided parser or by reflecting build_parser()."""
-    if parser is not None:
-        return extract_cli_schema(parser)
-
-    try:
-        from .cli import build_parser
-
-        return extract_cli_schema(build_parser())
-    except Exception as exc:
-        raise RuntimeError(
-            "Failed to load ArgumentParser for shell completion generation."
-        ) from exc
 
 
 def generate_zsh(parser: argparse.ArgumentParser | None = None) -> str:
@@ -747,10 +697,3 @@ def generate_fish(parser: argparse.ArgumentParser | None = None) -> str:
         + dyn_lines
     )
     return "\n".join(parts) + "\n"
-
-
-def generate_powershell(parser: argparse.ArgumentParser | None = None) -> str:
-    """Generate a native PowerShell completion script for aikito."""
-    from .completion_powershell import generate_powershell as _gen_pwsh
-
-    return _gen_pwsh(parser)

@@ -11,15 +11,17 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from ..inspection import ResourceInspectionView
     from ..agents import Agent
 from urllib.request import HTTPRedirectHandler
 
 from ..config_runtime import ConfigTarget, FileSnapshot, StaleConfigPlanError
 from ..diagnostics import Finding, is_error_finding
+from ..inspection import InspectionStatus, ResourceInspectionView
 from ..plan_observation import (
+    OperationEffect,
     PlanObservation,
     PlanOperationView,
+    UnknownPlanActionError,
 )
 from .redact import redact_mcp_entry
 
@@ -293,6 +295,7 @@ class MCPOperation:
     force_identity: str | None = None
     is_authorized: bool = True
     state_transition: tuple[str, str | None] | None = None
+    observed_matches_desired: bool | None = None
 
     def __init__(
         self,
@@ -306,6 +309,7 @@ class MCPOperation:
         is_authorized: bool = True,
         state_transition: tuple[str, str | None] | None = None,
         spec: AgentSpec | None = None,
+        observed_matches_desired: bool | None = None,
     ) -> None:
         object.__setattr__(self, "target", target)
         object.__setattr__(self, "action", action)
@@ -316,6 +320,7 @@ class MCPOperation:
         object.__setattr__(self, "force_identity", force_identity)
         object.__setattr__(self, "is_authorized", is_authorized)
         object.__setattr__(self, "state_transition", state_transition)
+        object.__setattr__(self, "observed_matches_desired", observed_matches_desired)
         object.__setattr__(self, "_spec", spec)
 
     @property
@@ -430,8 +435,6 @@ class MCPPlan:
 
     def observe(self) -> PlanObservation:
         """Project plan into a pure PlanObservation."""
-        from . import observe_mcp_operation
-
         views: list[PlanOperationView] = []
         findings: list[Finding] = []
         for op in self.operations:
@@ -448,12 +451,9 @@ class MCPPlan:
 
     def inspect(self) -> tuple[ResourceInspectionView, ...]:
         """Project plan into structured resource inspection views."""
-        from ..inspection import InspectionStatus, ResourceInspectionView
-        from .planner import _map_operation_to_status, mcp_operation_finding
-
         views: list[ResourceInspectionView] = []
         for op in self.operations:
-            st = _map_operation_to_status(op)
+            st = _map_operation_to_status_pure(op)
             status = InspectionStatus(st)
             finding = mcp_operation_finding(op)
             views.append(
@@ -469,6 +469,125 @@ class MCPPlan:
                 )
             )
         return tuple(views)
+
+
+def _load_state(home: Path) -> dict[str, Any]:
+    path = home / STATE_FILE
+    if not path.exists():
+        return {"version": STATE_VERSION, "entries": {}}
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise MCPConfigError(f"Cannot read MCP state file {path}: {exc}") from exc
+    if state.get("version") != STATE_VERSION or not isinstance(
+        state.get("entries"), dict
+    ):
+        raise MCPConfigError(f"Unsupported MCP state file: {path}")
+    return state
+
+
+def mcp_operation_effect(op: MCPOperation) -> OperationEffect:
+    """Map MCP operation action to canonical OperationEffect."""
+    if op.action in ("CREATE", "UPDATE", "REMOVE") and not op.is_authorized:
+        return OperationEffect.NONE
+    match op.action:
+        case "CREATE":
+            return OperationEffect.CREATE
+        case "UPDATE":
+            return OperationEffect.UPDATE
+        case "REMOVE":
+            return OperationEffect.REMOVE
+        case "NOOP":
+            return OperationEffect.NOOP
+        case "SKIP":
+            return OperationEffect.SKIP
+        case "CONFLICT":
+            if op.is_authorized:
+                raise UnknownPlanActionError(
+                    f"Authorized CONFLICT is invalid for MCP: {op.target.logical_identity}"
+                )
+            return OperationEffect.NONE
+        case "ERROR":
+            return OperationEffect.NONE
+        case _:
+            raise UnknownPlanActionError(f"Unhandled MCP action: {op.action}")
+
+
+def mcp_operation_finding(op: MCPOperation) -> Finding | None:
+    """Produce a Finding for MCP conflict or error conditions."""
+    if (op.action == "CONFLICT" and not op.is_authorized) or (
+        op.action in ("CREATE", "UPDATE", "REMOVE") and not op.is_authorized
+    ):
+        return Finding(
+            status="CONFLICT",
+            code="MCP_CONFLICT",
+            message=f"{op.target.agent}/{op.target.logical_identity}: {op.reason}",
+            resource=str(op.target.path),
+        )
+    if op.action == "ERROR":
+        return Finding(
+            status="ERROR",
+            code="MCP_ERROR",
+            message=f"{op.target.agent}/{op.target.logical_identity}: {op.reason}",
+            resource=str(op.target.path),
+        )
+    return None
+
+
+def observe_mcp_operation(
+    op: MCPOperation,
+) -> tuple[PlanOperationView, Finding | None]:
+    """Project an MCPOperation into a PlanOperationView and optional Finding."""
+    try:
+        effect = mcp_operation_effect(op)
+        finding = mcp_operation_finding(op)
+    except UnknownPlanActionError as err:
+        effect = OperationEffect.NONE
+        finding = Finding(
+            status="ERROR",
+            code="UNKNOWN_PLAN_ACTION",
+            message=str(err),
+            resource=str(op.target.path),
+        )
+
+    view = PlanOperationView(
+        resource_type="mcp",
+        resource_name=op.target.logical_identity,
+        effect=effect,
+        scope="global",
+        agent=op.target.agent,
+        target=str(op.target.path),
+        reason=op.reason,
+        domain_action=op.action,
+        authorized=op.is_authorized,
+    )
+    return view, finding
+
+
+def _map_operation_to_status_pure(op: MCPOperation) -> str:
+    """Map an MCPOperation to inspection status without adapter lookups."""
+    if op.action == "NOOP":
+        return "OK"
+    if op.action == "CREATE":
+        return "MISSING"
+    if op.action == "UPDATE":
+        return "UPDATE"
+    if op.action == "CONFLICT":
+        return "DRIFT"
+    if op.action == "SKIP":
+        if (
+            op.spec
+            and op.spec.missing_credential_env
+            and op.observed
+            and op.observed.exists
+            and op.observed.raw_entry is not None
+            and op.observed_matches_desired is not None
+        ):
+            return "OK" if op.observed_matches_desired else "DRIFT"
+        return "SKIP"
+    if op.action == "ERROR":
+        return "ERROR"
+    return op.action
 
 
 @dataclass(frozen=True)

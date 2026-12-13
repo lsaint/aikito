@@ -60,7 +60,7 @@ from ..project_sync import (
     apply_project_sync_batch,
     build_project_sync_batch,
 )
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from ..project_approval import approve_checkouts
 from ..subagent import (
     SubagentConfigError,

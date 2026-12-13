@@ -13,7 +13,7 @@ from .http_transport import validate_endpoint
 from .recipient_keys import fetch_recipient
 from .remote_binding import load_remote_binding
 from .remote_credentials import resolve_credential
-from .remote_factory import BoundRemoteReader, _open_remote
+from .remote_client import BoundRemoteReader, open_remote as _open_remote
 from .remote_wire import _canonical
 from .scoped_export import _collection
 

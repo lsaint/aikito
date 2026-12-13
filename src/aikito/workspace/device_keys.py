@@ -22,7 +22,7 @@ from ..compat import (
     secure_directory_permissions,
     secure_file_permissions,
 )
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from .encrypted_remote import (
     KeyStorageUnavailable,
     EncryptedRemoteError,

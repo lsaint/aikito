@@ -8,11 +8,13 @@ import pytest
 
 from aikito.workspace.layout import (
     WorkspaceLayoutError,
-    apply_migration,
-    build_migration_plan,
     load_agent_document,
     parse_subagent_file,
     require_current_layout,
+)
+from aikito.workspace.layout_migration import (
+    apply_migration,
+    build_migration_plan,
     migration_path_policy,
 )
 from aikito.workspace.transactions import WorkspaceCoreError, validate_resource_path

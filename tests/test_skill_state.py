@@ -107,15 +107,15 @@ class StateStorePermissionTests(TestCase):
             state_dir = home / "state" / "project-skills"
             state_dir.mkdir(parents=True)
             with (
-                patch("aikito.skill_state.get_skill_state_dir", return_value=state_dir),
-                patch("aikito.skill_state.is_windows", return_value=True),
+                patch("aikito.writer_lock.get_skill_state_dir", return_value=state_dir),
+                patch("aikito.writer_lock.is_windows", return_value=True),
                 patch(
-                    "aikito.skill_state.check_directory_permissions_batch",
+                    "aikito.writer_lock.check_directory_permissions_batch",
                     return_value=[(False, "unsafe"), (True, "secure")],
                 ) as batch,
-                patch("aikito.skill_state.secure_directory_permissions") as repair,
+                patch("aikito.writer_lock.secure_directory_permissions") as repair,
                 patch(
-                    "aikito.skill_state.check_directory_permissions",
+                    "aikito.writer_lock.check_directory_permissions",
                     return_value=(True, "rechecked"),
                 ) as check,
             ):
@@ -131,14 +131,14 @@ class StateStorePermissionTests(TestCase):
             state_dir = home / "state" / "project-skills"
             state_dir.mkdir(parents=True)
             with (
-                patch("aikito.skill_state.get_skill_state_dir", return_value=state_dir),
-                patch("aikito.skill_state.is_windows", return_value=False),
+                patch("aikito.writer_lock.get_skill_state_dir", return_value=state_dir),
+                patch("aikito.writer_lock.is_windows", return_value=False),
                 patch(
-                    "aikito.skill_state.check_directory_permissions",
+                    "aikito.writer_lock.check_directory_permissions",
                     side_effect=lambda path: (path != state_dir.parent, "unsafe ACL"),
                 ),
                 patch(
-                    "aikito.skill_state.secure_directory_permissions", return_value=True
+                    "aikito.writer_lock.secure_directory_permissions", return_value=True
                 ),
                 self.assertRaisesRegex(RuntimeError, "Insecure permissions"),
             ):
@@ -152,14 +152,14 @@ class StateStorePermissionTests(TestCase):
             state_dir = home / "project-skills"
             state_dir.mkdir()
             with (
-                patch("aikito.skill_state.get_skill_state_dir", return_value=state_dir),
-                patch("aikito.skill_state.is_windows", return_value=False),
+                patch("aikito.writer_lock.get_skill_state_dir", return_value=state_dir),
+                patch("aikito.writer_lock.is_windows", return_value=False),
                 patch(
-                    "aikito.skill_state.check_directory_permissions",
+                    "aikito.writer_lock.check_directory_permissions",
                     return_value=(False, "ACL unavailable"),
                 ),
                 patch(
-                    "aikito.skill_state.secure_directory_permissions",
+                    "aikito.writer_lock.secure_directory_permissions",
                     return_value=False,
                 ),
                 self.assertRaisesRegex(RuntimeError, "ACL unavailable"),

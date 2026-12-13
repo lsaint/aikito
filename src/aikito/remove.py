@@ -11,18 +11,17 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 from .add import (
-    _atomic_write_text,
     _check_workspace_initialized,
     _display_path,
-    update_skills_in_toml,
-    validate_resource_name,
 )
-from .compat import require_symlink_support
+from .compat import _atomic_write_text, require_symlink_support
+from .naming import validate_resource_name
 from .project_sync import sync_project
-from .skill_state import WorkspaceWriterLock
 from .skill_runtime import execute_selection_transaction
 from .templating import BUNDLED_SKILL_NAMES
+from .toml_edit import update_skills_in_toml
 from .workspace.sync import sync_global_resources
+from .writer_lock import WorkspaceWriterLock
 
 
 def _remove_skill_from_projects(

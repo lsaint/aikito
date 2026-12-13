@@ -11,8 +11,8 @@ from pathlib import Path
 
 from ..config import LEGACY_DEFAULT_INBOX_PATH, get_inbox_path
 from ..diagnostics import Finding
-from ..init import is_recognized_workspace
-from ..skill_state import WorkspaceWriterLock
+from ..naming import is_recognized_workspace
+from ..writer_lock import WorkspaceWriterLock
 from .import_decisions import decide_resource
 from .toml_render import render_merged_files
 from .resource_write import (

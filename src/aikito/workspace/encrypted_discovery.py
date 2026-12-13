@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
-from ..skill_state import WorkspaceWriterLock
+from ..writer_lock import WorkspaceWriterLock
 from . import remote_limits
 from .device_keys import DeviceKeyStore
 from .encrypted_remote import (
@@ -33,7 +33,7 @@ from .encrypted_remote import (
 )
 from .payload import FilePayload, ResourceDescriptor, encode_payload, payload_hash
 from .reconcile_budget import check_manifest, fetch_response_size
-from .remote_factory import open_bound_reader
+from .remote_client import open_bound_reader
 from .remote_format import FORMAT_RESOURCE_ID, EncryptedStoreUnsupported
 from .remote_protocol import encode_fetch_request
 from .remote_store import RemoteSnapshot

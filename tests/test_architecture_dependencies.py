@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import ast
+from collections import defaultdict
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -335,6 +338,206 @@ class ArchitectureDependencyTests(unittest.TestCase):
                         f"{file_path.name}:{node.lineno} reads action from inspection details"
                     )
 
+        self.assertEqual(violations, [])
+
+    def test_no_runtime_import_cycles(self) -> None:
+        """Entire aikito package must remain free of runtime import cycles."""
+        py_files = sorted(p for p in SRC.rglob("*.py") if "__pycache__" not in p.parts)
+
+        def mod_name(path: Path) -> str:
+            rel = path.relative_to(SRC.parent).with_suffix("")
+            parts = list(rel.parts)
+            if parts[-1] == "__init__":
+                parts = parts[:-1]
+            return ".".join(parts)
+
+        modules = {mod_name(p): p for p in py_files}
+        adj: dict[str, set[str]] = defaultdict(set)
+
+        def resolve_mod(imp: str) -> str | None:
+            if imp in modules:
+                return imp
+            parts = imp.split(".")
+            while len(parts) > 1:
+                parts = parts[:-1]
+                cand = ".".join(parts)
+                if cand in modules:
+                    return cand
+            return None
+
+        for m, path in modules.items():
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+            def visit(node: ast.AST) -> None:
+                for child in ast.iter_child_nodes(node):
+                    if (
+                        isinstance(child, ast.If)
+                        and isinstance(child.test, ast.Name)
+                        and child.test.id == "TYPE_CHECKING"
+                    ):
+                        continue
+                    if isinstance(child, ast.Import):
+                        for alias in child.names:
+                            if alias.name.startswith("aikito"):
+                                target = resolve_mod(alias.name)
+                                if target and target != m:
+                                    adj[m].add(target)
+                    elif isinstance(child, ast.ImportFrom):
+                        raw = None
+                        if child.level > 0:
+                            pkg_parts = m.split(".")
+                            if path.name != "__init__.py":
+                                pkg_parts = pkg_parts[:-1]
+                            base = pkg_parts[: len(pkg_parts) - (child.level - 1)]
+                            extra = child.module.split(".") if child.module else []
+                            raw = ".".join(base + extra)
+                        elif child.module and child.module.startswith("aikito"):
+                            raw = child.module
+                        if raw:
+                            target = resolve_mod(raw)
+                            if target and target != m:
+                                adj[m].add(target)
+                    else:
+                        visit(child)
+
+            visit(tree)
+
+        idx = 0
+        stack: list[str] = []
+        on_stack: set[str] = set()
+        index: dict[str, int] = {}
+        low: dict[str, int] = {}
+        sccs: list[list[str]] = []
+
+        def strongconnect(v: str) -> None:
+            nonlocal idx
+            index[v] = low[v] = idx
+            idx += 1
+            stack.append(v)
+            on_stack.add(v)
+            for w in adj[v]:
+                if w not in index:
+                    strongconnect(w)
+                    low[v] = min(low[v], low[w])
+                elif w in on_stack:
+                    low[v] = min(low[v], index[w])
+            if low[v] == index[v]:
+                comp: list[str] = []
+                while True:
+                    w = stack.pop()
+                    on_stack.remove(w)
+                    comp.append(w)
+                    if w == v:
+                        break
+                if len(comp) > 1:
+                    sccs.append(sorted(comp))
+
+        for v in sorted(modules):
+            if v not in index:
+                strongconnect(v)
+
+        self.assertEqual(sccs, [])
+
+    def test_package_and_cli_lazy_import_boundaries(self) -> None:
+        """Importing root packages, leaves, or CLI parser must not eagerly load heavy domains."""
+        script = """
+import sys
+
+def loaded():
+    return sorted(m for m in sys.modules if m == "aikito" or m.startswith("aikito."))
+
+import aikito
+assert loaded() == ["aikito"], loaded()
+assert "Project" in dir(aikito) and "Workspace" in dir(aikito)
+try:
+    getattr(aikito, "_nonexistent_symbol")
+except AttributeError:
+    pass
+else:
+    raise AssertionError("Expected AttributeError for unknown aikito attribute")
+
+import aikito.compat
+assert loaded() == ["aikito", "aikito.compat"], loaded()
+
+import aikito.workspace
+assert loaded() == ["aikito", "aikito.compat", "aikito.workspace"], loaded()
+assert "Workspace" in dir(aikito.workspace)
+try:
+    getattr(aikito.workspace, "_nonexistent_symbol")
+except AttributeError:
+    pass
+else:
+    raise AssertionError("Expected AttributeError for unknown aikito.workspace attribute")
+
+import aikito.cli
+parser = aikito.cli.build_parser()
+args = parser.parse_args(["path", "workspace"])
+assert callable(args.func)
+heavy = {
+    "aikito.doctor",
+    "aikito.adopt",
+    "aikito.add",
+    "aikito.web_console",
+    "aikito.status",
+    "aikito.mcp",
+    "aikito.remote_cli",
+    "aikito.workspace.api",
+    "aikito.workspace.sync",
+    "aikito.workspace.reconcile",
+}
+eager = sorted(heavy & set(sys.modules))
+assert not eager, f"Heavy modules eagerly loaded on CLI parse: {eager}"
+
+# Verify lazy public exports still resolve cleanly
+for name in aikito.__all__:
+    assert hasattr(aikito, name), f"Missing aikito.{name}"
+for name in aikito.workspace.__all__:
+    assert hasattr(aikito.workspace, name), f"Missing aikito.workspace.{name}"
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(
+            proc.returncode,
+            0,
+            f"Lazy import boundary check failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}",
+        )
+
+    def test_core_leaf_modules_do_not_import_heavy_domains(self) -> None:
+        """Low-level naming, writer lock, and layout/resource leaves stay free of domain/CLI imports."""
+        forbidden = {
+            "add",
+            "init",
+            "skill_state",
+            "subagent",
+            "memory",
+            "cli",
+            "doctor",
+            "status",
+        }
+        leaf_paths = (
+            "naming.py",
+            "writer_lock.py",
+            "workspace/tx_state.py",
+            "workspace/layout.py",
+            "workspace/resources.py",
+        )
+        violations: list[str] = []
+        for relative in leaf_paths:
+            tree = ast.parse(
+                (SRC / relative).read_text(encoding="utf-8"),
+                filename=str(SRC / relative),
+            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    top = node.module.removeprefix("aikito.").split(".")[0]
+                    if top in forbidden:
+                        violations.append(
+                            f"{relative}:{node.lineno} imports {node.module}"
+                        )
         self.assertEqual(violations, [])
 
 

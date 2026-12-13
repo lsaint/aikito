@@ -4,7 +4,7 @@ import tomllib
 import re
 from pathlib import Path
 
-from aikito.workspace.layout import _split_agent_text
+from aikito.workspace.layout_migration import _split_agent_text
 from aikito.workspace.layout import (
     WorkspaceLayoutError,
     parse_subagent_file,

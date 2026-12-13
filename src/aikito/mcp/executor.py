@@ -16,28 +16,12 @@ from ..config_runtime import StaleConfigPlanError
 from .model import (
     BACKUP_DIR,
     STATE_FILE,
-    STATE_VERSION,
     AgentSpec,
-    MCPConfigError,
     MCPExecutionResult,
     MCPFilePlan,
     MCPPlan,
+    _load_state as _load_state,
 )
-
-
-def _load_state(home: Path) -> dict[str, Any]:
-    path = home / STATE_FILE
-    if not path.exists():
-        return {"version": STATE_VERSION, "entries": {}}
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError) as exc:
-        raise MCPConfigError(f"Cannot read MCP state file {path}: {exc}") from exc
-    if state.get("version") != STATE_VERSION or not isinstance(
-        state.get("entries"), dict
-    ):
-        raise MCPConfigError(f"Unsupported MCP state file: {path}")
-    return state
 
 
 def _atomic_write(path: Path, content: str, secure_permissions: bool = False) -> None:

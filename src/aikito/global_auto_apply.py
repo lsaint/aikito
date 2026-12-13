@@ -9,14 +9,14 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .add import validate_resource_name
+from .naming import validate_resource_name
 from .agents import AgentRegistry
 from .global_approval import global_approval_error
 from .global_skills import build_global_skill_batch, plan_global_skills
 from .instructions import build_global_instruction_batch, plan_instructions
 from .link import apply_link_operation
 from .project_auto_apply import _pending_workspace
-from .skill_state import WorkspaceWriterLock
+from .writer_lock import WorkspaceWriterLock
 
 
 @dataclass(frozen=True)
