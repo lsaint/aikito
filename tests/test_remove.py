@@ -926,7 +926,8 @@ class TestAikitoRemoveCLI(unittest.TestCase):
         args_remove = parser.parse_args(
             ["remove", "skill", "test-skill", "--project", "p1,p2", "--force", "--sync"]
         )
-        self.assertEqual(args_remove.remove_target, "skill")
+        self.assertEqual(args_remove.command, "remove")
+        self.assertEqual(args_remove.rm_target, "skill")
         self.assertEqual(args_remove.name, "test-skill")
         self.assertEqual(args_remove.project, "p1,p2")
         self.assertTrue(args_remove.force)
@@ -934,18 +935,21 @@ class TestAikitoRemoveCLI(unittest.TestCase):
 
         # Check 'rm subagent'
         args_rm_sub = parser.parse_args(["rm", "subagent", "test-agent", "--sync"])
+        self.assertEqual(args_rm_sub.command, "rm")
         self.assertEqual(args_rm_sub.rm_target, "subagent")
         self.assertEqual(args_rm_sub.name, "test-agent")
         self.assertTrue(args_rm_sub.sync)
 
         # Check 'remove subagents' alias
         args_remove_sub = parser.parse_args(["remove", "subagents", "test-agent"])
-        self.assertEqual(args_remove_sub.remove_target, "subagents")
+        self.assertEqual(args_remove_sub.command, "remove")
+        self.assertEqual(args_remove_sub.rm_target, "subagents")
         self.assertEqual(args_remove_sub.name, "test-agent")
         self.assertFalse(args_remove_sub.sync)
 
         # Check 'rm mcp'
         args_rm_mcp = parser.parse_args(["rm", "mcp", "test-mcp", "--sync", "--force"])
+        self.assertEqual(args_rm_mcp.command, "rm")
         self.assertEqual(args_rm_mcp.rm_target, "mcp")
         self.assertEqual(args_rm_mcp.name, "test-mcp")
         self.assertTrue(args_rm_mcp.sync)
@@ -953,7 +957,8 @@ class TestAikitoRemoveCLI(unittest.TestCase):
 
         # Check 'remove mcps' alias
         args_remove_mcp = parser.parse_args(["remove", "mcps", "test-mcp"])
-        self.assertEqual(args_remove_mcp.remove_target, "mcps")
+        self.assertEqual(args_remove_mcp.command, "remove")
+        self.assertEqual(args_remove_mcp.rm_target, "mcps")
         self.assertEqual(args_remove_mcp.name, "test-mcp")
         self.assertFalse(args_remove_mcp.sync)
         self.assertFalse(args_remove_mcp.force)

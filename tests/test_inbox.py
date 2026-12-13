@@ -330,7 +330,7 @@ class AikitoInboxTest(unittest.TestCase):
 
         args_remove = parser.parse_args(["remove", "inbox", "target-note"])
         self.assertEqual(args_remove.command, "remove")
-        self.assertEqual(args_remove.remove_target, "inbox")
+        self.assertEqual(args_remove.rm_target, "inbox")
         self.assertEqual(args_remove.target, "target-note")
         self.assertEqual(args_remove.func, AIKITO_CLI.cmd_rm_inbox)
 
@@ -409,6 +409,24 @@ class AikitoInboxTest(unittest.TestCase):
         self.assertIn("[CONFLICT] Multiple inbox notes match 'draft':", err)
         self.assertIn("aikito rm inbox draft-1", err)
         self.assertIn("aikito rm inbox draft-2", err)
+
+    def test_cli_remove_inbox_conflict_uses_remove_operation(self) -> None:
+        self.inbox_dir.mkdir(parents=True)
+        (self.inbox_dir / "draft-1.md").write_text("# Draft 1")
+        (self.inbox_dir / "draft-2.md").write_text("# Draft 2")
+
+        with (
+            patch("sys.stderr", new_callable=io.StringIO) as mock_stderr,
+            patch.object(AIKITO_CLI, "get_aikito_dir", return_value=self.aikito_dir),
+            self.assertRaises(SystemExit) as cm,
+        ):
+            args = AIKITO_CLI.build_parser().parse_args(["remove", "inbox", "draft"])
+            args.func(args)
+
+        self.assertEqual(cm.exception.code, 1)
+        err = mock_stderr.getvalue()
+        self.assertIn("aikito remove inbox draft-1", err)
+        self.assertIn("aikito remove inbox draft-2", err)
 
     def test_cli_rm_inbox_not_found(self) -> None:
         self.inbox_dir.mkdir(parents=True)

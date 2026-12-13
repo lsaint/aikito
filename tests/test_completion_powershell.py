@@ -67,6 +67,23 @@ class AikitoCompletionPowerShellTest(unittest.TestCase):
         self.assertEqual(script.count("Invoke-Candidates 'paths' $wordToComplete"), 4)
         self.assertNotIn("Invoke-Candidates 'paths'\n", script)
 
+    def test_powershell_depth_three_and_no_suppressed_or_init_path_leak(self) -> None:
+        script = generate_powershell()
+        self.assertIn('"remote key"', script)
+        self.assertIn('"remote key recover"', script)
+        self.assertIn('"remote credential"', script)
+        self.assertIn('"remote credential set"', script)
+        self.assertIn('"--file-storage"', script)
+        self.assertIn('"--keychain"', script)
+        self.assertNotIn("$cmd -in @('adopt', 'init')", script)
+        self.assertIn("$cmd -eq 'adopt'", script)
+        # Ensure --endpoint does not appear in remote bind flags JSON block
+        bind_idx = script.index('"remote bind": [')
+        bind_end = script.index("]", bind_idx)
+        bind_block = script[bind_idx:bind_end]
+        self.assertNotIn('"--endpoint"', bind_block)
+        self.assertNotIn('"--color"', bind_block)
+
 
 if __name__ == "__main__":
     unittest.main()

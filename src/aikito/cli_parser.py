@@ -9,6 +9,19 @@ from typing import Any
 
 from . import __version__
 
+COMPLETION_CANDIDATE_CATEGORIES: tuple[str, ...] = (
+    "projects",
+    "skills",
+    "subagents",
+    "mcps",
+    "mcp",
+    "memories",
+    "memory-completions",
+    "inbox",
+    "inbox-completions",
+    "paths",
+)
+
 
 def add_color_args(p: argparse.ArgumentParser) -> None:
     """Add --color and --no-color flags to a subcommand parser."""
@@ -52,7 +65,11 @@ class AikitoSubParsersAction(argparse._SubParsersAction):
     """Subparsers action that falls back to 'help' for subparser description."""
 
     def add_parser(self, name: str, **kwargs: Any) -> argparse.ArgumentParser:
-        if "description" not in kwargs and "help" in kwargs:
+        if (
+            "description" not in kwargs
+            and "help" in kwargs
+            and kwargs["help"] != argparse.SUPPRESS
+        ):
             kwargs["description"] = kwargs["help"]
         return super().add_parser(name, **kwargs)
 
@@ -894,7 +911,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    add_color_args(p_remote_bind)
     p_remote_bind.set_defaults(func=cmd_remote_bind)
 
     # remote unbind [--force] [--workspace <PATH>]
@@ -913,7 +929,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    add_color_args(p_remote_unbind)
     p_remote_unbind.set_defaults(func=cmd_remote_unbind)
 
     # remote sync [--dry-run | --apply] [--verbose] [--workspace <PATH>]
@@ -943,7 +958,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    add_color_args(p_remote_sync)
     p_remote_sync.set_defaults(func=cmd_remote_sync)
 
     # remote watch [--poll-interval <SEC>] [--debounce-ms <MS>] [--once] [--verbose] [--workspace <PATH>]
@@ -985,7 +999,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    add_color_args(p_remote_watch)
     p_remote_watch.set_defaults(func=cmd_remote_watch)
 
     # remote start [--workspace <PATH>] [--mode <auto|system|process>]
@@ -1005,7 +1018,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    add_color_args(p_remote_start)
     p_remote_start.set_defaults(func=cmd_remote_start)
 
     # remote restart [--workspace <PATH>] [--mode <auto|system|process>]
@@ -1025,7 +1037,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    add_color_args(p_remote_restart)
     p_remote_restart.set_defaults(func=cmd_remote_restart)
 
     # remote stop [--workspace <PATH>] [--mode <auto|system|process>]
@@ -1046,7 +1057,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    add_color_args(p_remote_stop)
     p_remote_stop.set_defaults(func=cmd_remote_stop)
 
     # remote status [--workspace <PATH>] [--json] [--mode <auto|system|process>]
@@ -1085,7 +1095,6 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Continuously follow live worker log lines (press Ctrl+C to exit; incompatible with --json)",
     )
-    add_color_args(p_remote_status)
     p_remote_status.set_defaults(func=cmd_remote_status)
 
     p_remote_claim = remote_subparsers.add_parser(
@@ -1280,21 +1289,18 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Store credential in operating system keychain instead of configuration file",
     )
-    add_color_args(p_cred_set)
     p_cred_set.set_defaults(func=cmd_remote_credential)
 
     p_cred_list = cred_subparsers.add_parser(
         "list",
         help="List configured credential names",
     )
-    add_color_args(p_cred_list)
     p_cred_list.set_defaults(func=cmd_remote_credential)
 
     p_cred_path = cred_subparsers.add_parser(
         "path",
         help="Display path to secure credentials storage file",
     )
-    add_color_args(p_cred_path)
     p_cred_path.set_defaults(func=cmd_remote_credential)
 
     # show & drill-down subparsers
@@ -1542,95 +1548,95 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     )
     p_rename_memory.set_defaults(func=cmd_rename_memory)
 
-    # rm & remove
-    for cmd_name in ("rm", "remove"):
-        p_rm = subparsers.add_parser(
-            cmd_name,
-            help=f"{'Remove' if cmd_name == 'remove' else 'Delete'} a managed canonical resource",
-        )
-        rm_subparsers = p_rm.add_subparsers(dest=f"{cmd_name}_target", required=True)
-        p_rm_skill = rm_subparsers.add_parser(
-            "skill",
-            aliases=["skills"],
-            help="Remove a skill globally or unregister it from specific project(s)",
-        )
-        p_rm_skill.add_argument(
-            "name",
-            help="Name of the skill to remove or unregister",
-        )
-        p_rm_skill.add_argument(
-            "--project",
-            default=None,
-            help="Unregister skill from specific project(s) instead of globally (comma-separated)",
-        )
-        p_rm_skill.add_argument(
-            "--sync",
-            action="store_true",
-            help="Automatically synchronize affected project(s) or global runtime after removing",
-        )
-        p_rm_skill.add_argument(
-            "--force",
-            action="store_true",
-            help="Force global removal even if referenced by projects (unregisters from all referencing projects)",
-        )
-        p_rm_skill.set_defaults(func=cmd_rm_skill)
+    # rm (and alias remove)
+    p_rm = subparsers.add_parser(
+        "rm",
+        aliases=["remove"],
+        help="Remove a managed canonical resource",
+    )
+    rm_subparsers = p_rm.add_subparsers(dest="rm_target", required=True)
+    p_rm_skill = rm_subparsers.add_parser(
+        "skill",
+        aliases=["skills"],
+        help="Remove a skill globally or unregister it from specific project(s)",
+    )
+    p_rm_skill.add_argument(
+        "name",
+        help="Name of the skill to remove or unregister",
+    )
+    p_rm_skill.add_argument(
+        "--project",
+        default=None,
+        help="Unregister skill from specific project(s) instead of globally (comma-separated)",
+    )
+    p_rm_skill.add_argument(
+        "--sync",
+        action="store_true",
+        help="Automatically synchronize affected project(s) or global runtime after removing",
+    )
+    p_rm_skill.add_argument(
+        "--force",
+        action="store_true",
+        help="Force global removal even if referenced by projects (unregisters from all referencing projects)",
+    )
+    p_rm_skill.set_defaults(func=cmd_rm_skill)
 
-        p_rm_subagent = rm_subparsers.add_parser(
-            "subagent",
-            aliases=["subagents"],
-            help="Remove a subagent and unregister it from workspace",
-        )
-        p_rm_subagent.add_argument(
-            "name",
-            help="Name of the subagent to remove",
-        )
-        p_rm_subagent.add_argument(
-            "--sync",
-            action="store_true",
-            help="Automatically synchronize and prune subagent from target agent platforms after removing",
-        )
-        p_rm_subagent.set_defaults(func=cmd_rm_subagent)
+    p_rm_subagent = rm_subparsers.add_parser(
+        "subagent",
+        aliases=["subagents"],
+        help="Remove a subagent and unregister it from workspace",
+    )
+    p_rm_subagent.add_argument(
+        "name",
+        help="Name of the subagent to remove",
+    )
+    p_rm_subagent.add_argument(
+        "--sync",
+        action="store_true",
+        help="Automatically synchronize and prune subagent from target agent platforms after removing",
+    )
+    p_rm_subagent.set_defaults(func=cmd_rm_subagent)
 
-        p_rm_mcp = rm_subparsers.add_parser(
-            "mcp",
-            aliases=["mcps"],
-            help="Remove a canonical MCP server configuration from workspace",
-        )
-        p_rm_mcp.add_argument(
-            "name",
-            help="Name of the MCP server configuration to remove",
-        )
-        p_rm_mcp.add_argument(
-            "--sync",
-            action="store_true",
-            help="Automatically synchronize and remove MCP server from target agent platforms after removing",
-        )
-        p_rm_mcp.add_argument(
-            "--force",
-            action="store_true",
-            help="Force removal from target agents even if config was modified outside aikito",
-        )
-        p_rm_mcp.set_defaults(func=cmd_rm_mcp)
+    p_rm_mcp = rm_subparsers.add_parser(
+        "mcp",
+        aliases=["mcps"],
+        help="Remove a canonical MCP server configuration from workspace",
+    )
+    p_rm_mcp.add_argument(
+        "name",
+        help="Name of the MCP server configuration to remove",
+    )
+    p_rm_mcp.add_argument(
+        "--sync",
+        action="store_true",
+        help="Automatically synchronize and remove MCP server from target agent platforms after removing",
+    )
+    p_rm_mcp.add_argument(
+        "--force",
+        action="store_true",
+        help="Force removal from target agents even if config was modified outside aikito",
+    )
+    p_rm_mcp.set_defaults(func=cmd_rm_mcp)
 
-        p_rm_memory = rm_subparsers.add_parser(
-            "memory",
-            help="Remove a memory note and check for inbound wikilinks",
-        )
-        p_rm_memory.add_argument(
-            "target",
-            help="Exact name, unique prefix, or path of the memory note to remove",
-        )
-        p_rm_memory.set_defaults(func=cmd_rm_memory)
+    p_rm_memory = rm_subparsers.add_parser(
+        "memory",
+        help="Remove a memory note and check for inbound wikilinks",
+    )
+    p_rm_memory.add_argument(
+        "target",
+        help="Exact name, unique prefix, or path of the memory note to remove",
+    )
+    p_rm_memory.set_defaults(func=cmd_rm_memory)
 
-        p_rm_inbox = rm_subparsers.add_parser(
-            "inbox",
-            help="Remove an inbox note file",
-        )
-        p_rm_inbox.add_argument(
-            "target",
-            help="Exact name or unique prefix of the inbox note to remove",
-        )
-        p_rm_inbox.set_defaults(func=cmd_rm_inbox)
+    p_rm_inbox = rm_subparsers.add_parser(
+        "inbox",
+        help="Remove an inbox note file",
+    )
+    p_rm_inbox.add_argument(
+        "target",
+        help="Exact name or unique prefix of the inbox note to remove",
+    )
+    p_rm_inbox.set_defaults(func=cmd_rm_inbox)
 
     # doctor
     p_doctor = subparsers.add_parser(
@@ -1680,18 +1686,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     )
     p_completion_candidates.add_argument(
         "category",
-        choices=[
-            "projects",
-            "skills",
-            "subagents",
-            "mcps",
-            "mcp",
-            "memories",
-            "memory-completions",
-            "inbox",
-            "inbox-completions",
-            "paths",
-        ],
+        choices=COMPLETION_CANDIDATE_CATEGORIES,
         help="Category of candidates to list",
     )
     p_completion_candidates.add_argument(

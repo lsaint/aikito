@@ -19,7 +19,9 @@ from typing import List
 
 from .completion_powershell import generate_powershell as generate_powershell
 from .completion_schema import (
+    COMPLETION_CANDIDATE_CATEGORIES as COMPLETION_CANDIDATE_CATEGORIES,
     extract_cli_schema as extract_cli_schema,
+    flatten_cli_schema,
     get_cli_schema as _get_schema,
 )
 from .config import get_inbox_path
@@ -196,7 +198,7 @@ def get_candidates(
     if fn is None:
         raise ValueError(
             f"Unknown candidate category: {category!r}. "
-            f"Valid categories: {', '.join(sorted(dispatch))}"
+            f"Valid categories: {', '.join(sorted(COMPLETION_CANDIDATE_CATEGORIES))}"
         )
     return fn(aikito_dir)
 
@@ -206,36 +208,32 @@ def get_candidates(
 # ---------------------------------------------------------------------------
 
 
+def _fish_flag_line(condition: str, flag: str) -> str:
+    """Format one Fish complete rule for a short or long flag."""
+    name = flag.lstrip("-")
+    flag_opt = f"-s {name}" if len(flag) == 2 else f"-l {name}"
+    return f"complete -c aikito -f -n '{condition}' {flag_opt}"
+
+
 def generate_zsh(parser: argparse.ArgumentParser | None = None) -> str:
     """Generate a Zsh completion script for aikito using reflected parser schema."""
     schema = _get_schema(parser)
+    subcommands_by_path, flags_by_path = flatten_cli_schema(schema)
     cmds = " ".join(sorted(schema["commands"].keys()))
     top_flags = " ".join(sorted(schema["flags"]))
+    candidate_categories = " ".join(COMPLETION_CANDIDATE_CATEGORIES)
 
-    cmd_sub_cases = []
-    cmd_flag_cases = []
-    sub_flag_cases = []
+    sub_cases = [
+        f'            ("{" ".join(path)}") compadd {" ".join(subs)}; return ;;'
+        for path, subs in sorted(subcommands_by_path.items())
+    ]
+    flag_cases = [
+        f'                ("{" ".join(path)}") compadd {" ".join(flags)}; return ;;'
+        for path, flags in sorted(flags_by_path.items())
+    ]
 
-    for cmd, data in sorted(schema["commands"].items()):
-        subs = sorted(data["subcommands"].keys())
-        if subs:
-            cmd_sub_cases.append(f"                ({cmd}) compadd {' '.join(subs)} ;;")
-        flags = data["flags"]
-        if flags:
-            cmd_flag_cases.append(
-                f"                ({cmd}) compadd {' '.join(flags)} ;;"
-            )
-
-        for sub, sub_data in sorted(data["subcommands"].items()):
-            s_flags = sub_data["flags"]
-            if s_flags:
-                sub_flag_cases.append(
-                    f"                ({cmd} {sub}) compadd {' '.join(s_flags)} ;;"
-                )
-
-    cmd_subs_str = "\n".join(cmd_sub_cases)
-    cmd_flags_str = "\n".join(cmd_flag_cases)
-    sub_flags_str = "\n".join(sub_flag_cases)
+    sub_cases_str = "\n".join(sub_cases)
+    flag_cases_str = "\n".join(flag_cases)
 
     return f"""#compdef aikito
 # Aikito shell completion for Zsh.
@@ -251,107 +249,120 @@ _aikito() {{
 
     local cur="${{words[CURRENT]}}"
 
+    if (( CURRENT == 2 )); then
+        if [[ $cur == -* ]]; then
+            compadd -a top_flags
+        else
+            compadd -a commands
+        fi
+        return
+    fi
+
+    if [[ "${{words[CURRENT-1]}}" == "--project" ]]; then
+        local -a cands
+        cands=(${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
+        compadd -a cands
+        return
+    fi
+
+    local -a path_prefixes
+    local acc=""
+    local i w
+    for (( i = 2; i < CURRENT; i++ )); do
+        w="${{words[i]}}"
+        [[ $w == -* ]] && break
+        if [[ -z $acc ]]; then
+            acc="$w"
+        else
+            acc="$acc $w"
+        fi
+        path_prefixes+=("$acc")
+    done
+
+    if [[ $cur == -* ]]; then
+        for (( i = ${{#path_prefixes}}; i >= 1; i-- )); do
+            case "${{path_prefixes[i]}}" in
+{flag_cases_str}
+            esac
+        done
+        return
+    fi
+
+    if (( ${{#path_prefixes}} == CURRENT - 2 )) && [[ -n $acc ]]; then
+        case "$acc" in
+{sub_cases_str}
+        esac
+    fi
+
     case $CURRENT in
-        2)
-            if [[ $cur == -* ]]; then
-                compadd -a top_flags
-            else
-                compadd -a commands
-            fi
-            ;;
         3)
             local cmd="${{words[2]}}"
-            if [[ $cur == -* ]]; then
-                case $cmd in
-{cmd_flags_str}
-                esac
-            else
-                case $cmd in
-{cmd_subs_str}
-                    (adopt|init)
-                        _files -/
-                        if [[ -n $cur && $cur != */* ]]; then
-                            local -a cands
-                            cands=(${{(f)"$(aikito completion candidates paths "$cur" 2>/dev/null)"}})
-                            (( ${{#cands}} )) && compadd -U -a cands
-                        fi
-                        ;;
-                esac
-            fi
+            case $cmd in
+                (adopt)
+                    _files -/
+                    if [[ -n $cur && $cur != */* ]]; then
+                        local -a cands
+                        cands=(${{(f)"$(aikito completion candidates paths "$cur" 2>/dev/null)"}})
+                        (( ${{#cands}} )) && compadd -U -a cands
+                    fi
+                    ;;
+            esac
             ;;
         4)
             local cmd="${{words[2]}}"
             local sub="${{words[3]}}"
-            if [[ "${{words[CURRENT-1]}}" == "--project" ]]; then
-                local cands
-                cands=(${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
-                compadd -a cands
-                return
-            fi
-            if [[ $cur == -* ]]; then
-                case "$cmd $sub" in
-{sub_flags_str}
-                esac
-            else
-                case "$cmd $sub" in
-                    (show\\ memory|edit\\ memory|rename\\ memory|rm\\ memory|remove\\ memory)
+            case "$cmd $sub" in
+                (show\\ memory|edit\\ memory|rename\\ memory|rm\\ memory|remove\\ memory)
+                    local -a cands
+                    cands=(${{(f)"$(aikito completion candidates memory-completions 2>/dev/null)"}})
+                    (( ${{#cands}} )) && _multi_parts / cands
+                    ;;
+                (show\\ inbox|edit\\ inbox|rm\\ inbox|remove\\ inbox)
+                    local cands
+                    cands=(${{(f)"$(aikito completion candidates inbox-completions 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (show\\ skill|show\\ skills|edit\\ skill|edit\\ skills|rm\\ skill|rm\\ skills|remove\\ skill|remove\\ skills|add\\ skill)
+                    local cands
+                    cands=(${{(f)"$(aikito completion candidates skills 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (show\\ subagent|show\\ subagents|edit\\ subagent|edit\\ subagents|rm\\ subagent|rm\\ subagents|remove\\ subagent|remove\\ subagents|add\\ subagent|add\\ subagents)
+                    local cands
+                    cands=(${{(f)"$(aikito completion candidates subagents 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (show\\ mcp|show\\ mcps|edit\\ mcp|edit\\ mcps|rm\\ mcp|rm\\ mcps|remove\\ mcp|remove\\ mcps|add\\ mcp)
+                    local cands
+                    cands=(${{(f)"$(aikito completion candidates mcps 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (show\\ instructions|edit\\ instructions|maintain\\ memory)
+                    local cands
+                    cands=(global . ${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (show\\ project|show\\ projects|sync\\ project)
+                    local cands
+                    cands=(. ${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
+                    compadd -a cands
+                    ;;
+                (init\\ workspace)
+                    _files -/
+                    if [[ -n $cur && $cur != */* ]]; then
                         local -a cands
-                        cands=(${{(f)"$(aikito completion candidates memory-completions 2>/dev/null)"}})
-                        (( ${{#cands}} )) && _multi_parts / cands
-                        ;;
-                    (show\\ inbox|edit\\ inbox|rm\\ inbox|remove\\ inbox)
-                        local cands
-                        cands=(${{(f)"$(aikito completion candidates inbox-completions 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (show\\ skill|show\\ skills|edit\\ skill|edit\\ skills|rm\\ skill|rm\\ skills|remove\\ skill|remove\\ skills|add\\ skill|add\\ skills)
-                        local cands
-                        cands=(${{(f)"$(aikito completion candidates skills 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (show\\ subagent|show\\ subagents|edit\\ subagent|edit\\ subagents|rm\\ subagent|rm\\ subagents|remove\\ subagent|remove\\ subagents|add\\ subagent|add\\ subagents)
-                        local cands
-                        cands=(${{(f)"$(aikito completion candidates subagents 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (show\\ mcp|show\\ mcps|edit\\ mcp|edit\\ mcps|rm\\ mcp|rm\\ mcps|remove\\ mcp|remove\\ mcps|add\\ mcp|add\\ mcps)
-                        local cands
-                        cands=(${{(f)"$(aikito completion candidates mcps 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (show\\ instructions|edit\\ instructions|maintain\\ memory)
-                        local cands
-                        cands=(global . ${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (show\\ project|show\\ projects)
-                        local cands
-                        cands=(. ${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (sync\\ project)
-                        local cands
-                        cands=(. ${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
-                        compadd -a cands
-                        ;;
-                    (init\\ workspace)
-                        _files -/
-                        ;;
-                    (completion\\ candidates)
-                        compadd projects skills memories subagents mcps
-                        ;;
-                esac
-            fi
+                        cands=(${{(f)"$(aikito completion candidates paths "$cur" 2>/dev/null)"}})
+                        (( ${{#cands}} )) && compadd -U -a cands
+                    fi
+                    ;;
+                (completion\\ candidates)
+                    compadd {candidate_categories}
+                    ;;
+            esac
             ;;
         5)
             local cmd="${{words[2]}}"
             local sub="${{words[3]}}"
-            if [[ "${{words[CURRENT-1]}}" == "--project" ]]; then
-                local cands
-                cands=(${{(f)"$(aikito completion candidates projects 2>/dev/null)"}})
-                compadd -a cands
-                return
-            fi
             case "$cmd $sub" in
                 (sync\\ project|init\\ project)
                     _files -/
@@ -395,41 +406,30 @@ fi
 def generate_bash(parser: argparse.ArgumentParser | None = None) -> str:
     """Generate a Bash completion script for aikito using reflected parser schema."""
     schema = _get_schema(parser)
+    subcommands_by_path, flags_by_path = flatten_cli_schema(schema)
     cmds = " ".join(sorted(schema["commands"].keys()))
     top_flags = " ".join(sorted(schema["flags"]))
+    candidate_categories = " ".join(COMPLETION_CANDIDATE_CATEGORIES)
 
-    cmd_sub_cases = []
-    cmd_flag_cases = []
-    sub_flag_cases = []
+    sub_cases = [
+        f"""\
+            "{" ".join(path)}")
+                COMPREPLY=( $(compgen -W "{" ".join(subs)}" -- "$cur") )
+                return 0
+                ;;"""
+        for path, subs in sorted(subcommands_by_path.items())
+    ]
+    flag_cases = [
+        f"""\
+                "{" ".join(path)}")
+                    COMPREPLY=( $(compgen -W "{" ".join(flags)}" -- "$cur") )
+                    return 0
+                    ;;"""
+        for path, flags in sorted(flags_by_path.items())
+    ]
 
-    for cmd, data in sorted(schema["commands"].items()):
-        subs = sorted(data["subcommands"].keys())
-        if subs:
-            cmd_sub_cases.append(f"""\
-        {cmd})
-            COMPREPLY=( $(compgen -W "{" ".join(subs)}" -- "$cur") )
-            return 0
-            ;;""")
-        flags = data["flags"]
-        if flags:
-            cmd_flag_cases.append(f"""\
-        {cmd})
-            COMPREPLY=( $(compgen -W "{" ".join(flags)}" -- "$cur") )
-            return 0
-            ;;""")
-
-        for sub, sub_data in sorted(data["subcommands"].items()):
-            s_flags = sub_data["flags"]
-            if s_flags:
-                sub_flag_cases.append(f"""\
-        "{cmd} {sub}")
-            COMPREPLY=( $(compgen -W "{" ".join(s_flags)}" -- "$cur") )
-            return 0
-            ;;""")
-
-    cmd_subs_str = "\n".join(cmd_sub_cases)
-    cmd_flags_str = "\n".join(cmd_flag_cases)
-    sub_flags_str = "\n".join(sub_flag_cases)
+    sub_cases_str = "\n".join(sub_cases)
+    flag_cases_str = "\n".join(flag_cases)
 
     return f"""# Aikito shell completion for Bash.
 # Add to ~/.bashrc or ~/.bash_profile:  eval "$(aikito completion bash)"
@@ -454,50 +454,61 @@ _aikito_completion() {{
         return 0
     fi
 
-    local cmd="${{COMP_WORDS[1]}}"
-    local sub="${{COMP_WORDS[2]}}"
-
-    if [[ $COMP_CWORD -eq 2 ]]; then
-        if [[ $cur == -* ]]; then
-            case $cmd in
-{cmd_flags_str}
-            esac
-        else
-            case $cmd in
-{cmd_subs_str}
-                adopt|init)
-                    COMPREPLY=( $(compgen -d -- "$cur") )
-                    if [[ -n $cur && $cur != */* ]]; then
-                        while IFS= read -r candidate; do
-                            [[ -n $candidate ]] && COMPREPLY+=("$candidate")
-                        done < <(aikito completion candidates paths "$cur" 2>/dev/null)
-                    fi
-                    return 0
-                    ;;
-            esac
-        fi
+    local prev_word="${{COMP_WORDS[COMP_CWORD-1]}}"
+    if [[ $prev_word == "--project" ]]; then
+        local projects
+        projects=$(aikito completion candidates projects 2>/dev/null)
+        COMPREPLY=( $(compgen -W "$projects" -- "$cur") )
         return 0
     fi
 
+    local -a path_prefixes=()
+    local acc=""
+    local i w
+    for (( i = 1; i < COMP_CWORD; i++ )); do
+        w="${{COMP_WORDS[i]}}"
+        [[ $w == -* ]] && break
+        if [[ -z $acc ]]; then
+            acc="$w"
+        else
+            acc="$acc $w"
+        fi
+        path_prefixes+=("$acc")
+    done
+
+    if [[ $cur == -* ]]; then
+        for (( i = ${{#path_prefixes[@]}} - 1; i >= 0; i-- )); do
+            case "${{path_prefixes[i]}}" in
+{flag_cases_str}
+            esac
+        done
+        return 0
+    fi
+
+    if [[ ${{#path_prefixes[@]}} -eq $((COMP_CWORD - 1)) && -n $acc ]]; then
+        case "$acc" in
+{sub_cases_str}
+        esac
+    fi
+
+    local cmd="${{COMP_WORDS[1]}}"
+    if [[ $COMP_CWORD -eq 2 ]]; then
+        case $cmd in
+            adopt)
+                COMPREPLY=( $(compgen -d -- "$cur") )
+                if [[ -n $cur && $cur != */* ]]; then
+                    while IFS= read -r candidate; do
+                        [[ -n $candidate ]] && COMPREPLY+=("$candidate")
+                    done < <(aikito completion candidates paths "$cur" 2>/dev/null)
+                fi
+                return 0
+                ;;
+        esac
+        return 0
+    fi
+
+    local sub="${{COMP_WORDS[2]}}"
     if [[ $COMP_CWORD -ge 3 ]]; then
-        local prev_word="${{COMP_WORDS[COMP_CWORD-1]}}"
-        if [[ $prev_word == "--project" ]]; then
-            local projects
-            projects=$(aikito completion candidates projects 2>/dev/null)
-            COMPREPLY=( $(compgen -W "$projects" -- "$cur") )
-            return 0
-        fi
-
-        if [[ $cur == -* ]]; then
-            case "$cmd $sub" in
-{sub_flags_str}
-            esac
-            case $cmd in
-{cmd_flags_str}
-            esac
-            return 0
-        fi
-
         case "$cmd $sub" in
             show\\ memory|edit\\ memory|rename\\ memory|rm\\ memory|remove\\ memory)
                 local candidate display
@@ -512,7 +523,7 @@ _aikito_completion() {{
                 COMPREPLY=( $(compgen -W "$candidates" -- "$cur") )
                 return 0
                 ;;
-            show\\ skill|show\\ skills|edit\\ skill|edit\\ skills|rm\\ skill|rm\\ skills|remove\\ skill|remove\\ skills|add\\ skill|add\\ skills)
+            show\\ skill|show\\ skills|edit\\ skill|edit\\ skills|rm\\ skill|rm\\ skills|remove\\ skill|remove\\ skills|add\\ skill)
                 local candidates
                 candidates=$(aikito completion candidates skills 2>/dev/null)
                 COMPREPLY=( $(compgen -W "$candidates" -- "$cur") )
@@ -524,7 +535,7 @@ _aikito_completion() {{
                 COMPREPLY=( $(compgen -W "$candidates" -- "$cur") )
                 return 0
                 ;;
-            show\\ mcp|show\\ mcps|edit\\ mcp|edit\\ mcps|rm\\ mcp|rm\\ mcps|remove\\ mcp|remove\\ mcps|add\\ mcp|add\\ mcps)
+            show\\ mcp|show\\ mcps|edit\\ mcp|edit\\ mcps|rm\\ mcp|rm\\ mcps|remove\\ mcp|remove\\ mcps|add\\ mcp)
                 local candidates
                 candidates=$(aikito completion candidates mcps 2>/dev/null)
                 COMPREPLY=( $(compgen -W "$candidates" -- "$cur") )
@@ -578,7 +589,7 @@ _aikito_completion() {{
                 return 0
                 ;;
             completion\\ candidates)
-                COMPREPLY=( $(compgen -W "projects skills memories subagents mcps" -- "$cur") )
+                COMPREPLY=( $(compgen -W "{candidate_categories}" -- "$cur") )
                 return 0
                 ;;
         esac
@@ -592,52 +603,27 @@ complete -F _aikito_completion aikito
 def generate_fish(parser: argparse.ArgumentParser | None = None) -> str:
     """Generate a Fish completion script for aikito using reflected parser schema."""
     schema = _get_schema(parser)
+    subcommands_by_path, flags_by_path = flatten_cli_schema(schema)
     cmds = " ".join(sorted(schema["commands"].keys()))
+    candidate_categories = " ".join(COMPLETION_CANDIDATE_CATEGORIES)
 
     cmds_lines = [f"complete -c aikito -f -n '__fish_use_subcommand' -a '{cmds}'"]
     for flag in sorted(schema["flags"]):
-        name = flag.lstrip("-")
-        if len(flag) == 2:
-            cmds_lines.append(
-                f"complete -c aikito -f -n '__fish_use_subcommand' -s {name}"
-            )
-        else:
-            cmds_lines.append(
-                f"complete -c aikito -f -n '__fish_use_subcommand' -l {name}"
-            )
+        cmds_lines.append(_fish_flag_line("__fish_use_subcommand", flag))
 
     sub_lines = []
+    for path, subs in sorted(subcommands_by_path.items()):
+        cond = "; and ".join(f"__fish_seen_subcommand_from {part}" for part in path)
+        subs_str = " ".join(subs)
+        sub_lines.append(
+            f"complete -c aikito -f -n '{cond}; and not __fish_seen_subcommand_from {subs_str}' -a '{subs_str}'"
+        )
+
     flag_lines = []
-
-    for cmd, data in sorted(schema["commands"].items()):
-        subs = sorted(data["subcommands"].keys())
-        if subs:
-            subs_str = " ".join(subs)
-            sub_lines.append(
-                f"complete -c aikito -f -n '__fish_seen_subcommand_from {cmd}' -a '{subs_str}'"
-            )
-        for flag in sorted(data["flags"]):
-            name = flag.lstrip("-")
-            if len(flag) == 2:
-                flag_lines.append(
-                    f"complete -c aikito -f -n '__fish_seen_subcommand_from {cmd}' -s {name}"
-                )
-            else:
-                flag_lines.append(
-                    f"complete -c aikito -f -n '__fish_seen_subcommand_from {cmd}' -l {name}"
-                )
-
-        for sub, sub_data in sorted(data["subcommands"].items()):
-            for flag in sorted(sub_data["flags"]):
-                name = flag.lstrip("-")
-                if len(flag) == 2:
-                    flag_lines.append(
-                        f"complete -c aikito -f -n '__fish_seen_subcommand_from {cmd}; and __fish_seen_subcommand_from {sub}' -s {name}"
-                    )
-                else:
-                    flag_lines.append(
-                        f"complete -c aikito -f -n '__fish_seen_subcommand_from {cmd}; and __fish_seen_subcommand_from {sub}' -l {name}"
-                    )
+    for path, flags in sorted(flags_by_path.items()):
+        cond = "; and ".join(f"__fish_seen_subcommand_from {part}" for part in path)
+        for flag in flags:
+            flag_lines.append(_fish_flag_line(cond, flag))
 
     dyn_lines = [
         "# Dynamic candidates & positionals",
@@ -662,7 +648,7 @@ def generate_fish(parser: argparse.ArgumentParser | None = None) -> str:
         "complete -c aikito -f -n '__fish_seen_subcommand_from sync; and __fish_seen_subcommand_from project' "
         "-a '. (aikito completion candidates projects 2>/dev/null)'",
         "complete -c aikito -f -n '__fish_seen_subcommand_from completion; and __fish_seen_subcommand_from candidates' "
-        "-a 'projects skills memories memory-completions subagents mcps inbox inbox-completions paths'",
+        f"-a '{candidate_categories}'",
         "complete -c aikito -F -n '__fish_seen_subcommand_from init; and __fish_seen_subcommand_from workspace project'",
         "complete -c aikito -F -n '__fish_seen_subcommand_from sync; and __fish_seen_subcommand_from project'",
         "complete -c aikito -F -n '__fish_seen_subcommand_from adopt'",
@@ -683,8 +669,6 @@ def generate_fish(parser: argparse.ArgumentParser | None = None) -> str:
         [
             "# Aikito shell completion for Fish.",
             "# Copy to ~/.config/fish/completions/aikito.fish",
-        ]
-        + [
             "# or run: aikito completion fish > ~/.config/fish/completions/aikito.fish",
             "",
         ]

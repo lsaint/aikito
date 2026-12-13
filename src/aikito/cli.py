@@ -1181,7 +1181,7 @@ def cmd_rm_inbox(args: argparse.Namespace) -> None:
 
     aikito_dir = get_aikito_dir()
     inbox_dir = get_inbox_path(aikito_dir)
-    op = "remove" if getattr(args, "remove_target", None) else "rm"
+    op = "remove" if getattr(args, "command", None) == "remove" else "rm"
     target_file = resolve_inbox_target_for_command(inbox_dir, args.target, operation=op)
 
     try:

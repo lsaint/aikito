@@ -8,33 +8,35 @@ argparse reflection schema.
 import argparse
 import json
 
-from .completion_schema import get_cli_schema as _get_schema
+from .completion_schema import (
+    COMPLETION_CANDIDATE_CATEGORIES,
+    flatten_cli_schema,
+    get_cli_schema as _get_schema,
+)
 
 
 def generate_powershell(parser: argparse.ArgumentParser | None = None) -> str:
     """Generate a native PowerShell completion script for aikito."""
     schema = _get_schema(parser)
+    subcommands_by_path, flags_by_path = flatten_cli_schema(schema)
 
     top_flags = "@(" + ", ".join(json.dumps(f) for f in sorted(schema["flags"])) + ")"
     top_commands = (
         "@(" + ", ".join(json.dumps(c) for c in sorted(schema["commands"].keys())) + ")"
     )
+    candidate_categories = (
+        "@(" + ", ".join(f"'{c}'" for c in COMPLETION_CANDIDATE_CATEGORIES) + ")"
+    )
 
-    # Build commands and subcommands lookup tables for PowerShell
-    cmd_sub_dict: dict[str, list[str]] = {}
-    cmd_flags_dict: dict[str, list[str]] = {}
-    sub_flags_dict: dict[str, list[str]] = {}
+    path_subs_dict = {
+        " ".join(path): subs for path, subs in sorted(subcommands_by_path.items())
+    }
+    path_flags_dict = {
+        " ".join(path): flags for path, flags in sorted(flags_by_path.items())
+    }
 
-    for cmd, data in sorted(schema["commands"].items()):
-        subs = sorted(data["subcommands"].keys())
-        cmd_sub_dict[cmd] = subs
-        cmd_flags_dict[cmd] = sorted(data["flags"])
-        for sub, sub_data in sorted(data["subcommands"].items()):
-            sub_flags_dict[f"{cmd} {sub}"] = sorted(sub_data["flags"])
-
-    cmd_subs_json = json.dumps(cmd_sub_dict, indent=4)
-    cmd_flags_json = json.dumps(cmd_flags_dict, indent=4)
-    sub_flags_json = json.dumps(sub_flags_dict, indent=4)
+    path_subs_json = json.dumps(path_subs_dict, indent=4)
+    path_flags_json = json.dumps(path_flags_dict, indent=4)
 
     return f"""# Aikito shell completion for PowerShell.
 #
@@ -50,14 +52,11 @@ $script:AikitoCompleterBlock = {{
 
     $topFlags = {top_flags}
     $topCommands = {top_commands}
-    $cmdSubs = ConvertFrom-Json @'
-{cmd_subs_json}
+    $pathSubs = ConvertFrom-Json @'
+{path_subs_json}
 '@
-    $cmdFlags = ConvertFrom-Json @'
-{cmd_flags_json}
-'@
-    $subFlags = ConvertFrom-Json @'
-{sub_flags_json}
+    $pathFlags = ConvertFrom-Json @'
+{path_flags_json}
 '@
 
     $astElements = if ($commandAst.CommandElements) {{ $commandAst.CommandElements }} else {{ $commandAst.Elements }}
@@ -73,6 +72,12 @@ $script:AikitoCompleterBlock = {{
     $pair = if ($cmd -and $sub) {{ "$cmd $sub" }} else {{ '' }}
 
     $results = [System.Collections.ArrayList]::new()
+
+    function Get-MapValue($map, [string]$key) {{
+        $prop = $map.PSObject.Properties[$key]
+        if ($null -ne $prop) {{ return $prop.Value }}
+        return $null
+    }}
 
     function Add-Candidate([string]$val, [string]$tooltip) {{
         if ([string]::IsNullOrEmpty($wordToComplete) -or $val.StartsWith($wordToComplete, [System.StringComparison]::OrdinalIgnoreCase)) {{
@@ -118,38 +123,48 @@ $script:AikitoCompleterBlock = {{
         return $results
     }}
 
-    if ($argIndex -eq 2) {{
-        if ($wordToComplete -like '-*') {{
-            if ($cmdFlags.$cmd) {{
-                foreach ($f in $cmdFlags.$cmd) {{ Add-Candidate $f $f }}
-            }}
-        }} else {{
-            if ($cmdSubs.$cmd) {{
-                foreach ($s in $cmdSubs.$cmd) {{ Add-Candidate $s "Subcommand: $s" }}
-            }}
-            if ($cmd -in @('adopt', 'init')) {{
-                Invoke-Candidates 'paths' $wordToComplete
+    $previous = if ($argIndex -gt 0 -and $argIndex -le $count) {{ $tokens[$argIndex - 1] }} else {{ '' }}
+    if ($previous -eq '--project') {{
+        Invoke-Candidates 'projects'
+        return $results
+    }}
+
+    $pathPrefixes = [System.Collections.ArrayList]::new()
+    $acc = ''
+    for ($i = 1; $i -lt $argIndex -and $i -lt $count; $i++) {{
+        $tok = $tokens[$i]
+        if ($tok -like '-*') {{ break }}
+        $acc = if ($acc) {{ "$acc $tok" }} else {{ $tok }}
+        [void]$pathPrefixes.Add($acc)
+    }}
+
+    if ($wordToComplete -like '-*') {{
+        for ($i = $pathPrefixes.Count - 1; $i -ge 0; $i--) {{
+            $flags = Get-MapValue $pathFlags $pathPrefixes[$i]
+            if ($flags) {{
+                foreach ($f in $flags) {{ Add-Candidate $f $f }}
+                return $results
             }}
         }}
         return $results
     }}
 
-    if ($argIndex -ge 3) {{
-        $previous = if ($argIndex -gt 0 -and $argIndex -le $count) {{ $tokens[$argIndex - 1] }} else {{ '' }}
-        if ($previous -eq '--project') {{
-            Invoke-Candidates 'projects'
+    if ($pathPrefixes.Count -eq ($argIndex - 1) -and $acc) {{
+        $subs = Get-MapValue $pathSubs $acc
+        if ($subs) {{
+            foreach ($s in $subs) {{ Add-Candidate $s "Subcommand: $s" }}
             return $results
         }}
-        if ($wordToComplete -like '-*') {{
-            if ($subFlags.$pair) {{
-                foreach ($f in $subFlags.$pair) {{ Add-Candidate $f $f }}
-            }}
-            if ($cmdFlags.$cmd) {{
-                foreach ($f in $cmdFlags.$cmd) {{ Add-Candidate $f $f }}
-            }}
-            return $results
-        }}
+    }}
 
+    if ($argIndex -eq 2) {{
+        if ($cmd -eq 'adopt') {{
+            Invoke-Candidates 'paths' $wordToComplete
+        }}
+        return $results
+    }}
+
+    if ($argIndex -ge 3) {{
         switch -Regex ($pair) {{
             '^(show|edit|rename|rm|remove) memory$' {{
                 Invoke-Candidates 'memory-completions'
@@ -208,7 +223,7 @@ $script:AikitoCompleterBlock = {{
                 break
             }}
             '^completion candidates$' {{
-                @('projects', 'skills', 'memories', 'subagents', 'mcps', 'inbox', 'paths') | ForEach-Object {{ Add-Candidate $_ $_ }}
+                {candidate_categories} | ForEach-Object {{ Add-Candidate $_ $_ }}
                 break
             }}
         }}

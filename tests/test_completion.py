@@ -1,4 +1,6 @@
+import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -6,10 +8,12 @@ import unittest
 from pathlib import Path
 
 from aikito import cli as AIKITO_CLI
+from aikito.cli_parser import COMPLETION_CANDIDATE_CATEGORIES
 from aikito.completion import (
     extract_cli_schema,
     generate_bash,
     generate_fish,
+    generate_powershell,
     generate_zsh,
     get_candidates,
     list_memories,
@@ -218,6 +222,266 @@ class AikitoCompletionReflectionTest(unittest.TestCase):
         self.assertIn("-l prune", fish)
         self.assertIn("-F", fish)
         self.assertIn("completion candidates paths", fish)
+
+    def test_extract_cli_schema_is_recursive_and_filters_suppressed_entries(
+        self,
+    ) -> None:
+        parser = AIKITO_CLI.build_parser()
+        schema = extract_cli_schema(parser)
+
+        remote_subs = schema["commands"]["remote"]["subcommands"]
+
+        # Suppressed --endpoint must not leak into remote bind completion
+        self.assertNotIn("--endpoint", remote_subs["bind"]["flags"])
+        # Remote commands do not expose dead --color / --no-color flags
+        for sub_name in (
+            "bind",
+            "unbind",
+            "sync",
+            "watch",
+            "start",
+            "restart",
+            "stop",
+            "status",
+        ):
+            self.assertNotIn("--color", remote_subs[sub_name]["flags"])
+            self.assertNotIn("--no-color", remote_subs[sub_name]["flags"])
+
+        # Depth-3 remote key subcommands & flags are extracted recursively
+        key_subs = remote_subs["key"]["subcommands"]
+        self.assertEqual(
+            set(key_subs.keys()),
+            {
+                "export",
+                "fetch",
+                "initialize",
+                "inspect",
+                "path",
+                "recover",
+                "storage",
+                "submit",
+            },
+        )
+        # Non-suppressed --endpoint on remote key recover IS preserved
+        self.assertIn("--endpoint", key_subs["recover"]["flags"])
+        self.assertIn("--header", key_subs["recover"]["flags"])
+        self.assertIn("--file-storage", key_subs["recover"]["flags"])
+        self.assertIn("--accept-key-change", key_subs["fetch"]["flags"])
+        self.assertIn("--backend", key_subs["storage"]["flags"])
+
+        # Depth-3 remote credential subcommands & flags are extracted recursively
+        cred_subs = remote_subs["credential"]["subcommands"]
+        self.assertEqual(set(cred_subs.keys()), {"list", "path", "set"})
+        self.assertIn("--stdin", cred_subs["set"]["flags"])
+        self.assertIn("--keychain", cred_subs["set"]["flags"])
+        for cred_name in ("list", "path", "set"):
+            self.assertNotIn("--color", cred_subs[cred_name]["flags"])
+            self.assertNotIn("--no-color", cred_subs[cred_name]["flags"])
+
+        # rm and remove share identical subcommand trees via alias
+        self.assertEqual(
+            schema["commands"]["rm"],
+            schema["commands"]["remove"],
+        )
+
+        # Synthetic depth-4 + suppressed flag & suppressed subcommand (with alias)
+        custom = argparse.ArgumentParser(prog="demo")
+        custom.add_argument("--visible", action="store_true", help="Visible")
+        custom.add_argument("--secret-top", action="store_true", help=argparse.SUPPRESS)
+        sp1 = custom.add_subparsers(dest="l1")
+        p_hidden = sp1.add_parser("hidden", aliases=["hid"], help=argparse.SUPPRESS)
+        p_hidden.add_argument("--never", action="store_true", help="Hidden child")
+        p_a = sp1.add_parser("a", help="Level 1")
+        sp2 = p_a.add_subparsers(dest="l2")
+        p_b = sp2.add_parser("b", help="Level 2")
+        sp3 = p_b.add_subparsers(dest="l3")
+        p_c = sp3.add_parser("c", help="Level 3")
+        sp4 = p_c.add_subparsers(dest="l4")
+        p_d = sp4.add_parser("d", help="Level 4")
+        p_d.add_argument("--deep-flag", action="store_true", help="Deep flag")
+        p_d.add_argument("--deep-secret", action="store_true", help=argparse.SUPPRESS)
+
+        custom_schema = extract_cli_schema(custom)
+        self.assertIn("--visible", custom_schema["flags"])
+        self.assertNotIn("--secret-top", custom_schema["flags"])
+        self.assertNotIn("hidden", custom_schema["commands"])
+        self.assertNotIn("hid", custom_schema["commands"])
+        deep_flags = custom_schema["commands"]["a"]["subcommands"]["b"]["subcommands"][
+            "c"
+        ]["subcommands"]["d"]["flags"]
+        self.assertIn("--deep-flag", deep_flags)
+        self.assertNotIn("--deep-secret", deep_flags)
+
+    def test_all_shells_emit_depth_three_and_consistent_candidate_categories(
+        self,
+    ) -> None:
+        parser = AIKITO_CLI.build_parser()
+        zsh = generate_zsh(parser)
+        bash = generate_bash(parser)
+        fish = generate_fish(parser)
+        ps = generate_powershell(parser)
+
+        # Depth-3 remote key / credential subcommands and flags appear in every shell
+        for script in (zsh, bash, fish, ps):
+            self.assertIn("initialize", script)
+            self.assertIn("recover", script)
+        for script in (zsh, bash, ps):
+            self.assertIn("--file-storage", script)
+            self.assertIn("--keychain", script)
+            self.assertIn("--accept-key-change", script)
+        self.assertIn("-l file-storage", fish)
+        self.assertIn("-l keychain", fish)
+        self.assertIn("-l accept-key-change", fish)
+        self.assertIn(
+            "__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from key; "
+            "and __fish_seen_subcommand_from recover' -l endpoint",
+            fish,
+        )
+        self.assertNotIn(
+            "__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from bind' -l endpoint",
+            fish,
+        )
+        self.assertNotIn(
+            "__fish_seen_subcommand_from remote; and __fish_seen_subcommand_from bind' -l color",
+            fish,
+        )
+
+        # Dead init path branch and ghost add skills/mcps aliases are gone
+        self.assertNotIn("(adopt|init)", zsh)
+        self.assertNotIn("adopt|init)", bash)
+        self.assertNotIn("add\\ skills", zsh)
+        self.assertNotIn("add\\ mcps", zsh)
+        self.assertNotIn("add\\ skills", bash)
+        self.assertNotIn("add\\ mcps", bash)
+
+        # Single source of truth for completion candidates categories across parser & shells
+        expected_categories = list(COMPLETION_CANDIDATE_CATEGORIES)
+        expected_joined = " ".join(expected_categories)
+        self.assertIn(f"compadd {expected_joined}", zsh)
+        self.assertIn(f'compgen -W "{expected_joined}"', bash)
+        self.assertIn(f"-a '{expected_joined}'", fish)
+        ps_expected = "@(" + ", ".join(f"'{c}'" for c in expected_categories) + ")"
+        self.assertIn(ps_expected, ps)
+
+        # Parser choices match COMPLETION_CANDIDATE_CATEGORIES
+        sub_action = next(
+            a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
+        )
+        comp_parser = sub_action.choices["completion"]
+        comp_sub = next(
+            a for a in comp_parser._actions if isinstance(a, argparse._SubParsersAction)
+        )
+        cand_parser = comp_sub.choices["candidates"]
+        cat_action = next(a for a in cand_parser._actions if a.dest == "category")
+        self.assertEqual(tuple(cat_action.choices), COMPLETION_CANDIDATE_CATEGORIES)
+
+        # Every declared category is handled by get_candidates, and ValueError lists all of them
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            for category in COMPLETION_CANDIDATE_CATEGORIES:
+                self.assertIsInstance(get_candidates(category, ws), list)
+            with self.assertRaises(ValueError) as cm:
+                get_candidates("not-a-category", ws)
+            for category in COMPLETION_CANDIDATE_CATEGORIES:
+                self.assertIn(category, str(cm.exception))
+
+    def test_generated_zsh_and_bash_scripts_pass_syntax_and_depth3_completion(
+        self,
+    ) -> None:
+        parser = AIKITO_CLI.build_parser()
+        zsh_script = generate_zsh(parser)
+        bash_script = generate_bash(parser)
+
+        zsh_bin = shutil.which("zsh")
+        if zsh_bin:
+            proc = subprocess.run(
+                [zsh_bin, "-n"],
+                input=zsh_script,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+        bash_bin = shutil.which("bash")
+        if bash_bin:
+            proc = subprocess.run(
+                [bash_bin, "-n"],
+                input=bash_script,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+
+            # Behavioral test of generated Bash completion for depth-3, SUPPRESS, init, and candidates
+            harness = (
+                bash_script
+                + """
+_run_case() {
+    local label="$1"
+    shift
+    COMP_WORDS=("$@")
+    COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+    COMPREPLY=()
+    _aikito_completion
+    printf '%s=%s\\n' "$label" "${COMPREPLY[*]}"
+}
+_run_case remote_key aikito remote key ""
+_run_case remote_key_recover_flags aikito remote key recover "--"
+_run_case remote_key_recover_after_opt aikito remote key recover --workspace /tmp/ws "--"
+_run_case remote_cred aikito remote credential ""
+_run_case remote_cred_set_flags aikito remote credential set "--"
+_run_case remote_bind_flags aikito remote bind "--"
+_run_case init_subs aikito init ""
+_run_case cand_cats aikito completion candidates ""
+"""
+            )
+            run_proc = subprocess.run(
+                [bash_bin],
+                input=harness,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(run_proc.returncode, 0, run_proc.stderr)
+            results = dict(
+                line.split("=", 1)
+                for line in run_proc.stdout.splitlines()
+                if "=" in line
+            )
+            self.assertEqual(
+                set(results["remote_key"].split()),
+                {
+                    "export",
+                    "fetch",
+                    "initialize",
+                    "inspect",
+                    "path",
+                    "recover",
+                    "storage",
+                    "submit",
+                },
+            )
+            self.assertIn("--endpoint", results["remote_key_recover_flags"].split())
+            self.assertIn("--file-storage", results["remote_key_recover_flags"].split())
+            self.assertIn("--header", results["remote_key_recover_after_opt"].split())
+            self.assertEqual(
+                set(results["remote_cred"].split()),
+                {"list", "path", "set"},
+            )
+            self.assertIn("--keychain", results["remote_cred_set_flags"].split())
+            self.assertNotIn("--color", results["remote_cred_set_flags"].split())
+            self.assertNotIn("--endpoint", results["remote_bind_flags"].split())
+            self.assertNotIn("--color", results["remote_bind_flags"].split())
+            self.assertIn("--rebind", results["remote_bind_flags"].split())
+            self.assertEqual(
+                set(results["init_subs"].split()), {"project", "workspace"}
+            )
+            self.assertEqual(
+                set(results["cand_cats"].split()),
+                set(COMPLETION_CANDIDATE_CATEGORIES),
+            )
 
 
 class AikitoCompletionTest(unittest.TestCase):
