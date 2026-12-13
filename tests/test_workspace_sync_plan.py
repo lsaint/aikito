@@ -370,3 +370,31 @@ def test_sync_global_resources_application_service_and_bundled_verification(
         assert isinstance(res_fail, GlobalSyncExecutionResult)
         assert res_fail.success is False
         assert "Mock fingerprint divergence" in (res_fail.error_message or "")
+
+
+def test_sync_global_resources_applies_skills_when_instructions_missing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Global skills still sync when global/AGENTS.md is absent, matching CLI segmentation."""
+    ws = tmp_path / "workspace"
+    home = tmp_path / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    _setup_minimal_workspace(ws)
+    (ws / "skills" / "demo-skill").mkdir(parents=True, exist_ok=True)
+    (ws / "skills" / "demo-skill" / "SKILL.md").write_text(
+        "---\nname: demo-skill\ndescription: Demo\n---\n",
+        encoding="utf-8",
+    )
+    (ws / "skills.toml").write_text('skills = ["demo-skill"]\n', encoding="utf-8")
+    (ws / "global" / "AGENTS.md").unlink()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("AIKITO_AGENTS_DIR", raising=False)
+
+    res = sync_global_resources(
+        ws, home, dry_run=False, load_agent_definitions_fn=lambda *_: {}
+    )
+    assert res.success is False
+    assert res.skill_result is not None
+    assert res.skill_result.success is True
+    assert res.instruction_success is False
+    assert (home / ".agents" / "skills" / "demo-skill").is_symlink()

@@ -691,12 +691,58 @@ def execute_global_sync_plan(
     )
 
 
+def run_global_sync(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    dry_run: bool = False,
+    container_path: Optional[Path] = None,
+    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
+    load_agent_definitions_fn: Optional[Callable] = None,
+    execute_global_skills_fn: Optional[
+        Callable[..., GlobalSkillExecutionResult]
+    ] = None,
+    execute_instruction_plan_fn: Optional[
+        Callable[..., InstructionExecutionResult]
+    ] = None,
+    build_global_sync_plan_fn: Optional[Callable[..., GlobalSyncPlan]] = None,
+    execute_global_sync_plan_fn: Optional[
+        Callable[..., GlobalSyncExecutionResult]
+    ] = None,
+) -> tuple[GlobalSyncPlan, GlobalSyncExecutionResult]:
+    """Build and execute the global sync plan, returning both plan and execution result."""
+    if container_path is None:
+        container_path = home / ".agents" / "skills"
+
+    plan_builder = build_global_sync_plan_fn or build_global_sync_plan
+    plan_executor = execute_global_sync_plan_fn or execute_global_sync_plan
+
+    plan = plan_builder(
+        aikito_dir,
+        home,
+        dry_run=dry_run,
+        container_path=container_path,
+        outdated_bundled_skills_fn=outdated_bundled_skills_fn,
+        load_agent_definitions_fn=load_agent_definitions_fn,
+    )
+    res = plan_executor(
+        plan,
+        aikito_dir,
+        home,
+        dry_run=dry_run,
+        execute_global_skills_fn=execute_global_skills_fn,
+        execute_instruction_plan_fn=execute_instruction_plan_fn,
+    )
+    return plan, res
+
+
 def sync_global_resources(
     aikito_dir: Path,
     home: Path,
     *,
     dry_run: bool = False,
     container_path: Optional[Path] = None,
+    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
     load_agent_definitions_fn: Optional[Callable] = None,
     execute_global_skills_fn: Optional[
         Callable[..., GlobalSkillExecutionResult]
@@ -706,55 +752,16 @@ def sync_global_resources(
     ] = None,
 ) -> GlobalSyncExecutionResult:
     """Synchronize global resources (skills and instructions) via structured execution plan."""
-    if container_path is None:
-        container_path = home / ".agents" / "skills"
-
-    plan = build_global_sync_plan(
+    _, res = run_global_sync(
         aikito_dir,
         home,
         dry_run=dry_run,
         container_path=container_path,
+        outdated_bundled_skills_fn=outdated_bundled_skills_fn,
         load_agent_definitions_fn=load_agent_definitions_fn,
-    )
-
-    if not plan.can_apply:
-        return GlobalSyncExecutionResult(
-            success=False,
-            findings=plan.observe().findings,
-            replan_required=False,
-            error_message=plan.error_message or "Global sync plan cannot be applied.",
-        )
-
-    res = execute_global_sync_plan(
-        plan,
-        aikito_dir,
-        home,
-        dry_run=dry_run,
         execute_global_skills_fn=execute_global_skills_fn,
         execute_instruction_plan_fn=execute_instruction_plan_fn,
     )
-
-    global_instruction_source = aikito_dir / "global" / "AGENTS.md"
-    if not global_instruction_source.is_file():
-        return GlobalSyncExecutionResult(
-            success=False,
-            findings=res.findings,
-            skill_result=res.skill_result,
-            instruction_result=res.instruction_result,
-            refreshed_bundled=res.refreshed_bundled,
-            error_message=f"Global instruction file not found: {global_instruction_source}",
-        )
-
-    if plan.instruction_plan and plan.instruction_plan.conflicts:
-        return GlobalSyncExecutionResult(
-            success=False,
-            findings=res.findings,
-            skill_result=res.skill_result,
-            instruction_result=res.instruction_result,
-            refreshed_bundled=res.refreshed_bundled,
-            error_message="Conflicts detected in global instruction plan.",
-        )
-
     return res
 
 

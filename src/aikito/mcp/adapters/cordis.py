@@ -1,28 +1,13 @@
 """DSH Cordis (DeepSeek) YAML patch MCP config adapter."""
 
 import json
-import re
 from typing import Any
 
-
-def _split_cordis_patch_items(text: str) -> list[tuple[int, int, str]]:
-    """Split YAML list into (start_idx, end_idx, item_text) tuples for top-level list items."""
-    item_starts: list[int] = []
-    for match in re.finditer(r"(?m)^-[ \t]+", text):
-        item_starts.append(match.start())
-
-    if not item_starts:
-        stripped = text.lstrip()
-        if stripped.startswith("-"):
-            item_starts.append(text.find("-"))
-        else:
-            return []
-
-    items: list[tuple[int, int, str]] = []
-    for i, start in enumerate(item_starts):
-        end = item_starts[i + 1] if i + 1 < len(item_starts) else len(text)
-        items.append((start, end, text[start:end]))
-    return items
+from ...cordis_patch import (
+    remove_cordis_patch_item,
+    split_cordis_patch_items as _split_cordis_patch_items,
+    update_cordis_patch_item,
+)
 
 
 def _parse_cordis_plugin_item(item_text: str) -> dict[str, Any]:
@@ -143,6 +128,20 @@ def _format_dsh_cordis_entry(server_name: str, desired: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _is_dsh_cordis_server_plugin(plugin: dict[str, Any], server_name: str) -> bool:
+    """Return True if a parsed Cordis plugin item belongs to server_name."""
+    name = plugin.get("name", "")
+    if isinstance(name, str):
+        name = name.strip("'\"")
+    plugin_id = plugin.get("id", "")
+    cfg = plugin.get("config", {})
+    return plugin_id == f"aikito-mcp-{server_name}" or (
+        name == "@deepseek-ai/dsh-mcp-client"
+        and isinstance(cfg, dict)
+        and cfg.get("serverName") == server_name
+    )
+
+
 def get_dsh_cordis_server(text: str, server_name: str) -> dict[str, Any] | None:
     entries = _parse_dsh_cordis_entries(text)
     return entries.get(server_name)
@@ -152,48 +151,19 @@ def update_dsh_cordis_server(
     text: str, server_name: str, desired: dict[str, Any]
 ) -> str:
     formatted = _format_dsh_cordis_entry(server_name, desired)
-    if not text.strip():
-        return formatted + "\n"
-
-    items = _split_cordis_patch_items(text)
-    for start, end, item_text in items:
-        plugin = _parse_cordis_plugin_item(item_text)
-        name = plugin.get("name", "")
-        if isinstance(name, str):
-            name = name.strip("'\"")
-        plugin_id = plugin.get("id", "")
-        cfg = plugin.get("config", {})
-        is_target = plugin_id == f"aikito-mcp-{server_name}" or (
-            name == "@deepseek-ai/dsh-mcp-client"
-            and cfg.get("serverName") == server_name
-        )
-        if is_target:
-            trailing = "" if item_text.endswith("\n") else "\n"
-            return text[:start] + formatted + trailing + text[end:]
-
-    separator = (
-        "\n" if text.endswith("\n\n") else ("\n\n" if text.endswith("\n") else "\n\n")
+    return update_cordis_patch_item(
+        text,
+        formatted,
+        lambda item_text: _is_dsh_cordis_server_plugin(
+            _parse_cordis_plugin_item(item_text), server_name
+        ),
     )
-    return text.rstrip() + separator + formatted + "\n"
 
 
 def remove_dsh_cordis_server(text: str, server_name: str) -> str:
-    if not text.strip():
-        return ""
-
-    items = _split_cordis_patch_items(text)
-    for start, end, item_text in items:
-        plugin = _parse_cordis_plugin_item(item_text)
-        name = plugin.get("name", "")
-        if isinstance(name, str):
-            name = name.strip("'\"")
-        plugin_id = plugin.get("id", "")
-        cfg = plugin.get("config", {})
-        is_target = plugin_id == f"aikito-mcp-{server_name}" or (
-            name == "@deepseek-ai/dsh-mcp-client"
-            and cfg.get("serverName") == server_name
-        )
-        if is_target:
-            new_text = (text[:start] + text[end:]).strip()
-            return (new_text + "\n") if new_text else ""
-    return text
+    return remove_cordis_patch_item(
+        text,
+        lambda item_text: _is_dsh_cordis_server_plugin(
+            _parse_cordis_plugin_item(item_text), server_name
+        ),
+    )

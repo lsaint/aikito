@@ -170,3 +170,31 @@ config_format = "dsh_cordis_subagent"
     assert any(
         item.is_file() and item.read_text() == "# External edit\n" for item in backups
     )
+
+
+def test_cordis_patch_primitives_handle_empty_update_append_and_remove():
+    from aikito.cordis_patch import (
+        remove_cordis_patch_item,
+        split_cordis_patch_items,
+        update_cordis_patch_item,
+    )
+
+    assert split_cordis_patch_items("   ") == []
+    assert split_cordis_patch_items("-id: one") == [(0, 8, "-id: one")]
+
+    created = update_cordis_patch_item("", "- id: one", lambda item: "one" in item)
+    assert created == "- id: one\n"
+
+    appended = update_cordis_patch_item(
+        created, "- id: two", lambda item: "two" in item
+    )
+    assert appended == "- id: one\n\n- id: two\n"
+
+    updated = update_cordis_patch_item(
+        appended, "- id: one\n  v: 2", lambda item: "one" in item
+    )
+    assert updated == "- id: one\n  v: 2\n\n- id: two\n"
+
+    removed = remove_cordis_patch_item(updated, lambda item: "one" in item)
+    assert removed == "- id: two\n"
+    assert remove_cordis_patch_item(removed, lambda item: "two" in item) == ""

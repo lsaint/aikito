@@ -42,7 +42,7 @@ from .workspace.paths import (
 )
 
 if TYPE_CHECKING:
-    from .workspace.sync import GlobalSyncExecutionResult
+    from .workspace.sync import GlobalSyncExecutionResult, GlobalSyncPlan
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "add_mcp": (".add", "add_mcp"),
@@ -101,6 +101,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "build_workspace_sync_plan": (".workspace.sync", "build_workspace_sync_plan"),
     "execute_global_sync_plan": (".workspace.sync", "execute_global_sync_plan"),
     "execute_workspace_sync_plan": (".workspace.sync", "execute_workspace_sync_plan"),
+    "run_global_sync": (".workspace.sync", "run_global_sync"),
     "MemoryTargetConflictError": (".memory", "MemoryTargetConflictError"),
     "remove_memory_note": (".memory", "remove_memory_note"),
     "rename_memory_note": (".memory", "rename_memory_note"),
@@ -339,88 +340,57 @@ def cmd_import_workspace(args: argparse.Namespace) -> None:
         sys.exit(2)
 
 
-def sync_global_resources(
+def _report_global_sync_preflight_blockers(plan: GlobalSyncPlan) -> bool:
+    """Print CLI diagnostics for preflight blockers; return True when execution was skipped."""
+    if plan.can_apply:
+        return False
+
+    for finding in plan.findings:
+        if finding.code in (
+            "GLOBAL_SKILLS_MISSING",
+            "TOML_DECODE_ERROR",
+            "INVALID_CONFIG",
+            "CONFLICT_MARKER",
+            "MCP_CONFIG_ERROR",
+        ):
+            print(f"[ERROR] {finding.message}", file=sys.stderr)
+
+    if plan.error_message in (
+        "Conflict markers detected in skills.toml.",
+        "Conflict markers detected in global resources.",
+    ):
+        print("[ERROR] Global synchronization aborted.", file=sys.stderr)
+        return True
+
+    if plan.error_message in (
+        "Global skills configuration not found.",
+        "Global skills configuration is malformed.",
+    ) or any(
+        finding.code in ("TOML_DECODE_ERROR", "MCP_CONFIG_ERROR")
+        for finding in plan.findings
+    ):
+        return True
+
+    if plan.skill_plan and plan.skill_plan.conflicts:
+        for op in plan.skill_plan.conflicts:
+            prefix = (
+                "[ERROR]" if op.rule_id in ("INV-TR-02", "INV-TR-04") else "[CONFLICT]"
+            )
+            print(f"{prefix} {op.reason}", file=sys.stderr)
+        print("[ERROR] Global synchronization aborted.", file=sys.stderr)
+        return True
+
+    return False
+
+
+def _report_global_sync_outcome(
+    plan: GlobalSyncPlan,
+    res: GlobalSyncExecutionResult,
     aikito_dir: Path,
-    home: Path,
-    *,
-    dry_run: bool = False,
-) -> GlobalSyncExecutionResult:
-    """Synchronize global resources (skills and instructions) via workspace_sync."""
-    GlobalSyncExecutionResult = _lazy_attr("GlobalSyncExecutionResult")
-    build_global_sync_plan = _lazy_attr("build_global_sync_plan")
-    execute_global_sync_plan = _lazy_attr("execute_global_sync_plan")
-    load_agent_definitions = _lazy_attr("load_agent_definitions")
-    outdated_bundled_skills = _lazy_attr("outdated_bundled_skills")
-
-    container_path = get_agents_dir(home) / "skills"
-    plan = build_global_sync_plan(
-        aikito_dir,
-        home,
-        dry_run=dry_run,
-        container_path=container_path,
-        outdated_bundled_skills_fn=outdated_bundled_skills,
-        load_agent_definitions_fn=load_agent_definitions,
-    )
-
-    if not plan.can_apply:
-        for finding in plan.findings:
-            if finding.code in (
-                "GLOBAL_SKILLS_MISSING",
-                "TOML_DECODE_ERROR",
-                "INVALID_CONFIG",
-                "CONFLICT_MARKER",
-                "MCP_CONFIG_ERROR",
-            ):
-                print(f"[ERROR] {finding.message}", file=sys.stderr)
-
-        if plan.error_message in (
-            "Conflict markers detected in skills.toml.",
-            "Conflict markers detected in global resources.",
-        ):
-            print("[ERROR] Global synchronization aborted.", file=sys.stderr)
-            return GlobalSyncExecutionResult(
-                success=False, error_message=plan.error_message
-            )
-
-        if plan.error_message in (
-            "Global skills configuration not found.",
-            "Global skills configuration is malformed.",
-        ):
-            return GlobalSyncExecutionResult(
-                success=False, error_message=plan.error_message
-            )
-
-        if any(
-            f.code in ("TOML_DECODE_ERROR", "MCP_CONFIG_ERROR") for f in plan.findings
-        ):
-            return GlobalSyncExecutionResult(
-                success=False, error_message=plan.error_message
-            )
-
-        if plan.skill_plan:
-            all_conflicts = plan.skill_plan.conflicts
-            if all_conflicts:
-                for op in all_conflicts:
-                    prefix = (
-                        "[ERROR]"
-                        if op.rule_id in ("INV-TR-02", "INV-TR-04")
-                        else "[CONFLICT]"
-                    )
-                    print(f"{prefix} {op.reason}", file=sys.stderr)
-                print("[ERROR] Global synchronization aborted.", file=sys.stderr)
-                return GlobalSyncExecutionResult(
-                    success=False,
-                    error_message="Conflicts detected in global skill plan.",
-                )
-
-    res = execute_global_sync_plan(
-        plan,
-        aikito_dir,
-        home,
-        dry_run=dry_run,
-        execute_global_skills_fn=_lazy_attr("execute_global_skills"),
-        execute_instruction_plan_fn=_lazy_attr("execute_instruction_plan"),
-    )
+) -> None:
+    """Emit CLI stderr/stdout messages for a finished global sync run."""
+    if _report_global_sync_preflight_blockers(plan):
+        return
 
     global_instruction_source = aikito_dir / "global" / "AGENTS.md"
     if not global_instruction_source.is_file():
@@ -428,7 +398,7 @@ def sync_global_resources(
             f"[ERROR] Global instruction file not found: {global_instruction_source}",
             file=sys.stderr,
         )
-        return res
+        return
 
     if plan.instruction_plan and plan.instruction_plan.conflicts:
         for op in plan.instruction_plan.conflicts:
@@ -449,7 +419,7 @@ def sync_global_resources(
             "instruction runtime targets have conflicts.",
             file=sys.stderr,
         )
-        return res
+        return
 
     if not res.success:
         if res.error_message:
@@ -465,7 +435,7 @@ def sync_global_resources(
                 f"[ERROR] Global skill synchronization aborted: {res.skill_result.error_message or 'execution failed'}",
                 file=sys.stderr,
             )
-        return res
+        return
 
     if plan.skill_plan:
         valid_targets = tuple(
@@ -483,6 +453,28 @@ def sync_global_resources(
             f"{consumer_count} Agent skill entries across {skill_consumer_count} consumers)."
         )
 
+
+def sync_global_resources(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    dry_run: bool = False,
+) -> GlobalSyncExecutionResult:
+    """Synchronize global resources (skills and instructions) via workspace_sync."""
+    run_global_sync = _lazy_attr("run_global_sync")
+    plan, res = run_global_sync(
+        aikito_dir,
+        home,
+        dry_run=dry_run,
+        container_path=get_agents_dir(home) / "skills",
+        outdated_bundled_skills_fn=_lazy_attr("outdated_bundled_skills"),
+        load_agent_definitions_fn=_lazy_attr("load_agent_definitions"),
+        execute_global_skills_fn=_lazy_attr("execute_global_skills"),
+        execute_instruction_plan_fn=_lazy_attr("execute_instruction_plan"),
+        build_global_sync_plan_fn=_lazy_attr("build_global_sync_plan"),
+        execute_global_sync_plan_fn=_lazy_attr("execute_global_sync_plan"),
+    )
+    _report_global_sync_outcome(plan, res, aikito_dir)
     return res
 
 
