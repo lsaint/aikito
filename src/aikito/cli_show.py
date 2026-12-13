@@ -26,7 +26,7 @@ from .resolve import (
 from .context_footprint import format_instruction_size
 from .memory import resolve_memory_target_for_command
 from .mcp import MCPConfigError
-from .project import ProjectSummary, collect_project_summaries
+from .project import ProjectSummary
 from .config import get_inbox_path
 from .inbox import collect_inbox_rows, resolve_inbox_target_for_command
 from .render import (
@@ -56,6 +56,7 @@ from .status import (
     collect_subagents_matrix,
 )
 from .subagent import SubagentConfigError
+from .workspace.inspection import create_inspection_context
 from .workspace.paths import resolve_workspace
 
 
@@ -103,7 +104,8 @@ def cmd_show_global(args: argparse.Namespace) -> None:
 def cmd_show_project(args: argparse.Namespace) -> None:
     aikito_dir = resolve_workspace(Path.home())
     home = Path.home()
-    projects = collect_project_summaries(aikito_dir, home)
+    inspection = create_inspection_context(aikito_dir, home)
+    projects = list(inspection.project_summaries)
     target = getattr(args, "target", None)
     show_target = getattr(args, "show_target", "project")
     use_unicode, use_color = resolve_color_flags(args)
@@ -142,7 +144,9 @@ def cmd_show_project(args: argparse.Namespace) -> None:
                 target = detected
 
     if not target:
-        memory_rows, _, _ = collect_memory_status_rows(aikito_dir, home)
+        memory_rows, _, _ = collect_memory_status_rows(
+            aikito_dir, home, inspection=inspection
+        )
         print(
             render_projects_table(
                 projects, use_unicode, use_color, memory_rows=memory_rows

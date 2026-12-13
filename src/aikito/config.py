@@ -6,9 +6,10 @@ and merging project-level configuration (projects/<name>/agent.toml).
 """
 
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 DEFAULT_STALE_MEMORY_DAYS = 30
 DEFAULT_INBOX_PATH = "inbox"
@@ -108,6 +109,24 @@ def get_inbox_path(aikito_dir: Path) -> Path:
     return expanded.resolve()
 
 
+def extract_project_memory_stale_days(
+    data: Mapping[str, Any] | None,
+    default_stale_days: int = DEFAULT_STALE_MEMORY_DAYS,
+) -> int:
+    """Read memory.stale_days override from an already-parsed project agent.toml dict."""
+    if isinstance(data, Mapping):
+        memory_data = data.get("memory")
+        if isinstance(memory_data, dict):
+            stale_days = memory_data.get("stale_days")
+            if (
+                isinstance(stale_days, int)
+                and not isinstance(stale_days, bool)
+                and stale_days > 0
+            ):
+                return stale_days
+    return default_stale_days
+
+
 def get_project_memory_stale_days(
     proj_folder: Path, default_stale_days: int = DEFAULT_STALE_MEMORY_DAYS
 ) -> int:
@@ -122,11 +141,7 @@ def get_project_memory_stale_days(
     try:
         with open(agent_toml, "rb") as f:
             data = tomllib.load(f)
-        memory_data = data.get("memory")
-        if isinstance(memory_data, dict):
-            stale_days = memory_data.get("stale_days")
-            if isinstance(stale_days, int) and stale_days > 0:
-                return stale_days
+        return extract_project_memory_stale_days(data, default_stale_days)
     except (tomllib.TOMLDecodeError, OSError):
         pass
 

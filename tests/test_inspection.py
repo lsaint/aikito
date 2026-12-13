@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from layout_helpers import write_agents
+
+from aikito.agents import load_agent_definitions as real_load_agent_definitions
 from aikito.diagnostics import Finding
 from aikito.inspection import (
     InspectionStatus,
@@ -13,6 +17,13 @@ from aikito.inspection import (
     WorkspaceResourceInspection,
 )
 from aikito.mcp import MCPConfigTarget, MCPOperation, MCPPlan
+from aikito.project import collect_project_summaries as real_collect_project_summaries
+from aikito.remote_service import (
+    get_workspace_remote_status as real_get_workspace_remote_status,
+)
+from aikito.subagent import (
+    load_subagent_definitions as real_load_subagent_definitions,
+)
 from aikito.workspace.inspection import create_inspection_context
 
 
@@ -155,6 +166,78 @@ class InspectionContractTests(unittest.TestCase):
 
         self.assertIs(first, second)
         build.assert_called_once()
+
+    def test_workspace_inspection_caches_configs_summaries_and_remote(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ws = root / "ws"
+            home = root / "home"
+            home.mkdir()
+            (ws / "global").mkdir(parents=True)
+            (ws / "global" / "AGENTS.md").write_text("# Global\n", encoding="utf-8")
+            (ws / "skills" / "demo-skill").mkdir(parents=True)
+            (ws / "skills" / "demo-skill" / "SKILL.md").write_text(
+                "# Demo\n", encoding="utf-8"
+            )
+            (ws / "skills.toml").write_text(
+                'skills = ["demo-skill"]\n', encoding="utf-8"
+            )
+            (ws / "mcps").mkdir()
+            (ws / "subagents").mkdir()
+            (ws / "memory" / "notes").mkdir(parents=True)
+            (ws / "memory" / "notes" / "alpha.md").write_text(
+                "# Alpha\n", encoding="utf-8"
+            )
+            write_agents(
+                ws,
+                '[agents.test]\ndisplay_name = "Test"\ninstruction_path = ".test/AGENTS.md"\n',
+            )
+            proj_dir = ws / "projects" / "demo"
+            proj_dir.mkdir(parents=True)
+            (proj_dir / "AGENTS.md").write_text("# Demo\n", encoding="utf-8")
+            (proj_dir / "agent.toml").write_text(
+                'path = "~/nonexistent-demo"\nskills = ["demo-skill"]\n',
+                encoding="utf-8",
+            )
+
+            inspection = create_inspection_context(ws, home)
+            with (
+                patch(
+                    "aikito.workspace.inspection.load_agent_definitions",
+                    wraps=real_load_agent_definitions,
+                ) as spy_agents,
+                patch(
+                    "aikito.workspace.inspection.load_subagent_definitions",
+                    wraps=real_load_subagent_definitions,
+                ) as spy_subagents,
+                patch(
+                    "aikito.workspace.inspection.collect_project_summaries",
+                    wraps=real_collect_project_summaries,
+                ) as spy_summaries,
+                patch(
+                    "aikito.remote_service.get_workspace_remote_status",
+                    wraps=real_get_workspace_remote_status,
+                ) as spy_remote,
+            ):
+                self.assertEqual(inspection.global_skills, ("demo-skill",))
+                self.assertEqual([p.name for p in inspection.project_configs], ["demo"])
+                self.assertEqual(inspection.memory_note_stems["global"], {"alpha"})
+                _ = inspection.agents
+                _ = inspection.mcp_specs
+                _ = inspection.subagent_definitions
+                _ = inspection.subagent_views
+                _ = inspection.orphan_subagent_files
+                summaries1 = inspection.project_summaries
+                summaries2 = inspection.project_summaries
+                remote1 = inspection.remote_status
+                remote2 = inspection.remote_status
+
+            self.assertIs(summaries1, summaries2)
+            self.assertIs(remote1, remote2)
+            self.assertEqual(spy_agents.call_count, 1)
+            self.assertEqual(spy_subagents.call_count, 1)
+            self.assertEqual(spy_summaries.call_count, 1)
+            self.assertEqual(spy_remote.call_count, 1)
 
 
 if __name__ == "__main__":

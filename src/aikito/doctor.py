@@ -28,7 +28,6 @@ from .agents import (
     check_agent_availability,
     check_target_availability,
     is_outdated_claude_code_config,
-    load_agent_definitions,
 )
 from .compat import (
     can_symlink,
@@ -38,9 +37,8 @@ from .compat import (
     safe_relative_path,
 )
 from .config import (
-    get_project_memory_stale_days,
+    extract_project_memory_stale_days,
     get_workspace_config_path,
-    load_workspace_config,
 )
 from .conflict import (
     CONFLICT_FIX_HINT as _CONFLICT_FIX,
@@ -67,10 +65,7 @@ from .instructions import (
 )
 from .link import classify_symlink, inspect_link_target  # noqa: F401
 from .local_state import clean_local_state, inspect_local_state
-from .mcp import (
-    MCPConfigError,
-    load_agent_specs,
-)
+from .mcp import MCPConfigError
 from .mcp.adapters import get_mcp_adapter, read_all_entries
 from .naming import validate_memory_name
 from .project import (
@@ -83,18 +78,15 @@ from .registry import (
     add_missing_agent_fields,
     missing_agent_fields,
 )
-from .render import DoctorReport, DoctorSection
+from .report_models import DoctorReport, DoctorSection
 from .static_validation import (
-    collect_memory_note_stems,
     collect_static_validation_findings,
     extract_wikilink_targets,
     find_duplicate_paragraphs,
     resolve_wikilink_target,
 )
-from .status import collect_subagents_matrix
 from .subagent import (
     SubagentConfigError,
-    load_subagent_definitions,
     validate_platform_opts,
 )
 from .templating import (
@@ -102,7 +94,11 @@ from .templating import (
     detected_agent_names,
     load_agents_template,
 )
-from .workspace.inspection import WorkspaceInspectionContext, create_inspection_context
+from .workspace.inspection import (
+    ProjectConfigEntry,
+    WorkspaceInspectionContext,
+    create_inspection_context,
+)
 
 
 def _has_user_files(directory: Path) -> bool:
@@ -136,9 +132,21 @@ def _warn(message: str, fix_hint: str = "") -> Finding:
     return Finding(status="WARN", message=message, fix_hint=fix_hint)
 
 
-def check_adoption(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_adoption(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Report pending or blocked adoption without applying or skipping resources."""
-    plan = build_adopt_plan(aikito_dir, home)
+    inspection = inspection or create_inspection_context(aikito_dir, home)
+    registered_agents = None
+    if (aikito_dir / "agents").is_dir():
+        try:
+            registered_agents = inspection.agents
+        except AgentRegistryError:
+            registered_agents = None
+    plan = build_adopt_plan(aikito_dir, home, registered_agents=registered_agents)
     summary = summarize_adopt_plan(plan)
     findings: list[Finding] = [
         replace(finding, status="WARN") for finding in collect_adopt_findings(plan)
@@ -264,15 +272,7 @@ def check_symlinks(
     # 1b. Check skills directories and entries
     skills_checked_count = 0
     skills_fail_count = 0
-    skills_toml_path = aikito_dir / "skills.toml"
-    global_skills: list[str] = []
-    if skills_toml_path.exists():
-        try:
-            with open(skills_toml_path, "rb") as f:
-                data = tomllib.load(f)
-            global_skills = data.get("skills", [])
-        except tomllib.TOMLDecodeError:
-            pass
+    global_skills = list(inspection.global_skills)
 
     skill_views = inspection.skill_views(global_skills)
 
@@ -375,35 +375,25 @@ def check_symlinks(
         )
 
     # 1d. Project .agents/memory and .agents/skills symlinks
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_folder in sorted(projects_dir.iterdir()):
-            if not proj_folder.is_dir():
-                continue
-            agent_toml = proj_folder / "agent.toml"
-            if not agent_toml.is_file():
-                continue
-            try:
-                with open(agent_toml, "rb") as f:
-                    toml_data = tomllib.load(f)
-                binding = resolve_project_binding(toml_data, home)
-            except (tomllib.TOMLDecodeError, OSError):
-                continue
-            for entry in binding.active_entries:
-                actual_proj = entry.resolved_path
-                tag_str = f" [{entry.label}]" if len(binding.active_entries) > 1 else ""
-                for subdir in ("memory", "skills"):
-                    link_path = actual_proj / ".agents" / subdir
-                    if link_path.is_symlink():
-                        try:
-                            link_path.resolve(strict=True)
-                        except OSError:
-                            findings.append(
-                                _fail(
-                                    f"Project {proj_folder.name}/.agents/{subdir}{tag_str}: dangling symlink",
-                                    f"aikito sync project {proj_folder.name}",
-                                )
+    for proj_cfg in inspection.project_configs:
+        binding = proj_cfg.binding
+        if binding is None:
+            continue
+        for entry in binding.active_entries:
+            actual_proj = entry.resolved_path
+            tag_str = f" [{entry.label}]" if len(binding.active_entries) > 1 else ""
+            for subdir in ("memory", "skills"):
+                link_path = actual_proj / ".agents" / subdir
+                if link_path.is_symlink():
+                    try:
+                        link_path.resolve(strict=True)
+                    except OSError:
+                        findings.append(
+                            _fail(
+                                f"Project {proj_cfg.name}/.agents/{subdir}{tag_str}: dangling symlink",
+                                f"aikito sync project {proj_cfg.name}",
                             )
+                        )
 
     return DoctorSection(name="Symlinks", findings=findings)
 
@@ -423,11 +413,9 @@ def check_orphans(
     inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
 
-    # 2a. Subagent orphans — reuse collect_subagents_matrix output
+    # 2a. Subagent orphans — read directly from shared inspection context
     try:
-        _, orphan_files, _ = collect_subagents_matrix(
-            aikito_dir, home, inspection=inspection
-        )
+        orphan_files = inspection.orphan_subagent_files
         if orphan_files:
             for orphan in orphan_files:
                 findings.append(
@@ -442,31 +430,10 @@ def check_orphans(
         findings.append(_warn(f"Cannot check subagent orphans: {exc}"))
 
     # 2b. Skills directory — entries not in skills.toml or project agent.toml
-    skills_toml_path = aikito_dir / "skills.toml"
-    global_skills: set[str] = set()
-    if skills_toml_path.exists():
-        try:
-            with open(skills_toml_path, "rb") as f:
-                data = tomllib.load(f)
-            global_skills = set(data.get("skills", []))
-        except tomllib.TOMLDecodeError:
-            pass
-
-    project_skills: set[str] = set()
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_folder in projects_dir.iterdir():
-            if proj_folder.is_dir():
-                agent_toml = proj_folder / "agent.toml"
-                if agent_toml.is_file():
-                    try:
-                        with open(agent_toml, "rb") as f:
-                            data = tomllib.load(f)
-                            p_skills = data.get("skills", [])
-                            if isinstance(p_skills, list):
-                                project_skills.update(str(s) for s in p_skills)
-                    except (tomllib.TOMLDecodeError, OSError):
-                        pass
+    global_skills = set(inspection.global_skills)
+    project_skills = {
+        skill for proj_cfg in inspection.project_configs for skill in proj_cfg.skills
+    }
 
     all_registered_skills = global_skills | project_skills
 
@@ -547,7 +514,7 @@ def check_orphans(
             except (json.JSONDecodeError, OSError):
                 pass
 
-        agents = load_agent_definitions(aikito_dir, home)
+        agents = inspection.agents
         for agent_name, definition in agents.items():
             capability = definition.mcp
             if capability is None or not capability.config_path.exists():
@@ -595,15 +562,27 @@ def check_orphans(
 # ---------------------------------------------------------------------------
 
 
-def _memory_scope_dirs(aikito_dir: Path) -> list[tuple]:
-    """Return [(scope_dir, scope_label, proj_folder)] for global memory plus every
+def _memory_scope_dirs(
+    aikito_dir: Path,
+    project_configs: Sequence[ProjectConfigEntry] | None = None,
+) -> list[tuple[Path, str, ProjectConfigEntry | None]]:
+    """Return [(scope_dir, scope_label, proj_entry)] for global memory plus every
     registered project's memory directory."""
-    scope_dirs: list[tuple] = [(aikito_dir / "memory", "Global", None)]
+    scope_dirs: list[tuple[Path, str, ProjectConfigEntry | None]] = [
+        (aikito_dir / "memory", "Global", None)
+    ]
+    if project_configs is not None:
+        for entry in project_configs:
+            scope_dirs.append(
+                (entry.project_dir / "memory", f"Project:{entry.name}", entry)
+            )
+        return scope_dirs
+
     projects_dir = aikito_dir / "projects"
     if projects_dir.is_dir():
         for p in sorted(projects_dir.iterdir()):
-            if p.is_dir():
-                scope_dirs.append((p / "memory", f"Project:{p.name}", p))
+            if p.is_dir() and not p.name.startswith("."):
+                scope_dirs.append((p / "memory", f"Project:{p.name}", None))
     return scope_dirs
 
 
@@ -643,7 +622,11 @@ def _git_last_commit_epoch(repo_dir: Path, file_path: Path) -> int | None:
 
 
 def check_memory_integrity(
-    aikito_dir: Path, home: Path, stale_days_override: int | None = None
+    aikito_dir: Path,
+    home: Path,
+    stale_days_override: int | None = None,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> DoctorSection:
     """Validate durable memory note names, links, and staleness.
 
@@ -651,9 +634,10 @@ def check_memory_integrity(
     rather than config file syntax. Memory is curated knowledge, so a dangling
     [[wikilink]] or an old note is a curation gap, not a parse error.
     """
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
-    scope_dirs = _memory_scope_dirs(aikito_dir)
-    ws_config = load_workspace_config(aikito_dir)
+    scope_dirs = _memory_scope_dirs(aikito_dir, inspection.project_configs)
+    ws_config = inspection.workspace_config
 
     global_stale_days = (
         stale_days_override
@@ -661,7 +645,7 @@ def check_memory_integrity(
         else ws_config.memory.stale_days
     )
 
-    for scope_dir, scope_label, _proj_folder in scope_dirs:
+    for scope_dir, scope_label, _proj_entry in scope_dirs:
         notes_dir = scope_dir / "notes"
         if notes_dir.is_dir():
             for child in sorted(notes_dir.iterdir()):
@@ -688,13 +672,13 @@ def check_memory_integrity(
     # Cross-note wikilinks can rot silently when a target is renamed or removed.
     # Resolution: [[global/x]] and [[project/x]] are explicit; bare [[x]] checks
     # the note's own scope first, then Global.
-    stems_by_scope = collect_memory_note_stems(aikito_dir)
+    stems_by_scope = inspection.memory_note_stems
 
-    for scope_dir, scope_label, proj_folder in scope_dirs:
+    for scope_dir, scope_label, proj_entry in scope_dirs:
         notes_dir = scope_dir / "notes"
         if not notes_dir.is_dir():
             continue
-        own_key = "global" if proj_folder is None else proj_folder.name
+        own_key = "global" if proj_entry is None else proj_entry.name
         for note_file in sorted(notes_dir.glob("*.md")):
             body = note_file.read_text(encoding="utf-8", errors="ignore")
             referenced = extract_wikilink_targets(body)
@@ -726,16 +710,16 @@ def check_memory_integrity(
     stale_found = False
     stale_days_used = set()
 
-    for scope_dir, scope_label, proj_folder in scope_dirs:
+    for scope_dir, scope_label, proj_entry in scope_dirs:
         notes_dir = scope_dir / "notes"
         if not notes_dir.is_dir():
             continue
 
         if stale_days_override is not None and stale_days_override > 0:
             scope_stale_days = stale_days_override
-        elif proj_folder is not None:
-            scope_stale_days = get_project_memory_stale_days(
-                proj_folder, default_stale_days=global_stale_days
+        elif proj_entry is not None:
+            scope_stale_days = extract_project_memory_stale_days(
+                proj_entry.data, default_stale_days=global_stale_days
             )
         else:
             scope_stale_days = global_stale_days
@@ -777,8 +761,14 @@ def check_memory_integrity(
 # ---------------------------------------------------------------------------
 
 
-def check_config_syntax(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_config_syntax(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Validate syntax of all TOML/JSON workspace config files."""
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
 
     # Optional workspace config (config.toml)
@@ -795,19 +785,29 @@ def check_config_syntax(aikito_dir: Path, home: Path) -> DoctorSection:
             findings.append(_fail(f"{cfg_path.name}: TOML parse error — {exc}"))
 
     # 3a. Canonical workspace configuration and Agent files
-    for filename in ("layout.toml", "skills.toml"):
-        path = aikito_dir / filename
-        if not path.is_file():
-            findings.append(_fail(f"{filename}: file not found"))
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if _has_conflict_markers(text):
-            continue
-        try:
-            tomllib.loads(text)
-            findings.append(_ok(f"{filename}: valid TOML"))
-        except tomllib.TOMLDecodeError as exc:
-            findings.append(_fail(f"{filename}: TOML parse error — {exc}"))
+    layout_path = aikito_dir / "layout.toml"
+    if not layout_path.is_file():
+        findings.append(_fail("layout.toml: file not found"))
+    else:
+        layout_text = layout_path.read_text(encoding="utf-8", errors="replace")
+        if not _has_conflict_markers(layout_text):
+            try:
+                tomllib.loads(layout_text)
+                findings.append(_ok("layout.toml: valid TOML"))
+            except tomllib.TOMLDecodeError as exc:
+                findings.append(_fail(f"layout.toml: TOML parse error — {exc}"))
+
+    skills_snap = inspection.skills_config
+    if not skills_snap.exists:
+        findings.append(_fail("skills.toml: file not found"))
+    elif skills_snap.has_conflict_markers:
+        pass  # already reported by check_conflict_markers
+    elif isinstance(skills_snap.error, tomllib.TOMLDecodeError):
+        findings.append(_fail(f"skills.toml: TOML parse error — {skills_snap.error}"))
+    elif skills_snap.error is not None:
+        findings.append(_fail(f"skills.toml: read error — {skills_snap.error}"))
+    else:
+        findings.append(_ok("skills.toml: valid TOML"))
 
     agents_dir = aikito_dir / "agents"
     if not agents_dir.is_dir():
@@ -828,7 +828,7 @@ def check_config_syntax(aikito_dir: Path, home: Path) -> DoctorSection:
                             "aikito doctor --fix",
                         )
                     )
-            definitions = load_agent_definitions(aikito_dir, home)
+            definitions = inspection.agents
             for agent_name in sorted(registered_agents):
                 if check_agent_availability(
                     definitions[agent_name], home
@@ -886,63 +886,50 @@ def check_config_syntax(aikito_dir: Path, home: Path) -> DoctorSection:
                 )
 
     # 3b. Project agent.toml files
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_folder in sorted(projects_dir.iterdir()):
-            if not proj_folder.is_dir():
-                continue
-            agent_toml = proj_folder / "agent.toml"
-            if not agent_toml.exists():
-                continue
-            agent_toml_text = agent_toml.read_text(encoding="utf-8", errors="replace")
-            if _has_conflict_markers(agent_toml_text):
-                continue  # already reported by check_conflict_markers
-            try:
-                data = tomllib.loads(agent_toml_text)
-                findings.append(
-                    _ok(f"projects/{proj_folder.name}/agent.toml: valid TOML")
+    for proj_cfg in inspection.project_configs:
+        if not proj_cfg.exists or proj_cfg.has_conflict_markers:
+            continue  # missing or already reported by check_conflict_markers
+        if isinstance(proj_cfg.error, tomllib.TOMLDecodeError):
+            findings.append(
+                _fail(
+                    f"projects/{proj_cfg.name}/agent.toml: TOML parse error — {proj_cfg.error}"
                 )
-                binding = resolve_project_binding(data, home)
-                if not binding.entries:
-                    findings.append(
-                        _warn(
-                            f"projects/{proj_folder.name}/agent.toml: missing 'path' or 'paths' field",
-                        )
-                    )
-                elif not binding.active_entries:
-                    candidates_str = ", ".join(
-                        f"[{e.label}] {e.raw_path}"
-                        if e.label != "default"
-                        else e.raw_path
-                        for e in binding.offline_entries
-                    )
-                    findings.append(
-                        _ok(
-                            f"projects/{proj_folder.name}/agent.toml: "
-                            f"offline on this host ({candidates_str})"
-                        )
-                    )
-                else:
-                    active_count = len(binding.active_entries)
-                    offline_count = len(binding.offline_entries)
-                    status_text = (
-                        f"{active_count} active path(s)"
-                        if offline_count == 0
-                        else f"{active_count} active path(s), {offline_count} offline"
-                    )
-                    findings.append(
-                        _ok(f"projects/{proj_folder.name}/agent.toml: {status_text}")
-                    )
-            except tomllib.TOMLDecodeError as exc:
-                findings.append(
-                    _fail(
-                        f"projects/{proj_folder.name}/agent.toml: TOML parse error — {exc}"
-                    )
+            )
+            continue
+        if proj_cfg.error is not None or proj_cfg.binding is None:
+            continue
+        findings.append(_ok(f"projects/{proj_cfg.name}/agent.toml: valid TOML"))
+        binding = proj_cfg.binding
+        if not binding.entries:
+            findings.append(
+                _warn(
+                    f"projects/{proj_cfg.name}/agent.toml: missing 'path' or 'paths' field",
                 )
+            )
+        elif not binding.active_entries:
+            candidates_str = ", ".join(
+                f"[{e.label}] {e.raw_path}" if e.label != "default" else e.raw_path
+                for e in binding.offline_entries
+            )
+            findings.append(
+                _ok(
+                    f"projects/{proj_cfg.name}/agent.toml: "
+                    f"offline on this host ({candidates_str})"
+                )
+            )
+        else:
+            active_count = len(binding.active_entries)
+            offline_count = len(binding.offline_entries)
+            status_text = (
+                f"{active_count} active path(s)"
+                if offline_count == 0
+                else f"{active_count} active path(s), {offline_count} offline"
+            )
+            findings.append(_ok(f"projects/{proj_cfg.name}/agent.toml: {status_text}"))
 
     # 3c. Agent native config files
     try:
-        agents = load_agent_definitions(aikito_dir, home)
+        agents = inspection.agents
         for definition in agents.values():
             capability = definition.mcp
             if capability is None or not capability.config_path.exists():
@@ -985,8 +972,8 @@ def check_config_syntax(aikito_dir: Path, home: Path) -> DoctorSection:
 
     # 3d. Subagent platform option schema
     try:
-        agents = load_agent_definitions(aikito_dir, home)
-        defs = load_subagent_definitions(aikito_dir, allow_empty=True, home=home)
+        agents = inspection.agents
+        defs = inspection.subagent_definitions
         subagent_schema_ok = True
         for sub_name, definition in defs.items():
             for agent_name, opts in definition.platform_configs.items():
@@ -1209,10 +1196,16 @@ def _check_overlay_guidance(
     return findings
 
 
-def check_projects(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_projects(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Report project runtime health using the same model as `show project`."""
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
-    projects = collect_project_summaries(aikito_dir, home)
+    projects = list(inspection.project_summaries)
     application: dict[str, list[CheckoutResult]] = {}
     for item in reconcile_local_projects(aikito_dir, home, dry_run=True).checkouts:
         application.setdefault(item.project, []).append(item)
@@ -1464,8 +1457,14 @@ def check_drift(
 # ---------------------------------------------------------------------------
 
 
-def check_security(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_security(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Check file permissions and security-sensitive configurations."""
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
 
     # 5a. Platform synchronization capability
@@ -1482,7 +1481,7 @@ def check_security(aikito_dir: Path, home: Path) -> DoctorSection:
 
     # 5b. Credential config files must have secure permissions
     try:
-        specs = load_agent_specs(aikito_dir, home)
+        specs = inspection.mcp_specs
         cred_issues = 0
         cred_checked = 0
         seen_paths: set[Path] = set()
@@ -1573,8 +1572,14 @@ def _check_claude_version() -> Finding | None:
     return None
 
 
-def check_environment(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_environment(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Check runtime environment: AIKITO_DIR, interpreter consistency, agent CLIs."""
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
 
     # 6a. AIKITO_DIR resolves to a valid workspace
@@ -1650,7 +1655,7 @@ def check_environment(aikito_dir: Path, home: Path) -> DoctorSection:
     # 6c. Agent CLI availability
 
     try:
-        definitions = load_agent_definitions(aikito_dir, home).values()
+        definitions = inspection.agents.values()
     except AgentRegistryError:
         definitions = (bundled_agent(name, home) for name in BUILTIN_AGENTS)
     commands = dict.fromkeys(
@@ -1686,8 +1691,14 @@ def check_environment(aikito_dir: Path, home: Path) -> DoctorSection:
 # ---------------------------------------------------------------------------
 
 
-def check_conflict_markers(aikito_dir: Path, home: Path) -> DoctorSection:
+def check_conflict_markers(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
     """Detect Git conflict markers in memory notes and workspace config files."""
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings: list[Finding] = []
     checked = 0
 
@@ -1695,7 +1706,9 @@ def check_conflict_markers(aikito_dir: Path, home: Path) -> DoctorSection:
 
     # 1. Memory notes: global memory/notes/*.md and projects/*/memory/notes/*.md
     md_files: list[Path] = []
-    for scope_dir, _label, _proj in _memory_scope_dirs(aikito_dir):
+    for scope_dir, _label, _proj in _memory_scope_dirs(
+        aikito_dir, inspection.project_configs
+    ):
         notes_dir = scope_dir / "notes"
         if notes_dir.is_dir():
             md_files.extend(sorted(notes_dir.glob("*.md")))
@@ -1722,12 +1735,9 @@ def check_conflict_markers(aikito_dir: Path, home: Path) -> DoctorSection:
         toml_files.extend(sorted(mcps_dir.glob("*.toml")))
 
     # 4. projects/*/agent.toml
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj in sorted(projects_dir.iterdir()):
-            agent_toml = proj / "agent.toml"
-            if agent_toml.is_file():
-                toml_files.append(agent_toml)
+    for proj_cfg in inspection.project_configs:
+        if proj_cfg.config_path.is_file():
+            toml_files.append(proj_cfg.config_path)
 
     # --- scan markdown files ---
     for path in md_files:
@@ -1895,7 +1905,12 @@ def run_doctor_fixes(aikito_dir: Path, home: Path | None = None) -> list[str]:
     return fixes
 
 
-def check_local_state(home: Path) -> DoctorSection:
+def check_local_state(
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> DoctorSection:
+    del inspection
     findings = inspect_local_state(home)
     if not findings:
         findings.append(
@@ -1916,17 +1931,11 @@ def check_validation(
     inspection: WorkspaceInspectionContext | None = None,
 ) -> DoctorSection:
     """Run Level 1 static validation: compatibility, scope integrity, and duplication."""
-    agents = None
-    if inspection is not None:
-        try:
-            agents = inspection.agents
-        except AgentRegistryError:
-            agents = None
-
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     findings = collect_static_validation_findings(
         aikito_dir,
         home,
-        agents=agents,
+        inspection=inspection,
     )
     if not findings:
         findings.append(
@@ -1940,35 +1949,49 @@ def run_doctor(
     home: Path,
     stale_days: int | None = None,
     on_progress: Callable[[str | None], None] | None = None,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> DoctorReport:
     """Run all diagnostic checks and return a structured DoctorReport."""
-    inspection = create_inspection_context(aikito_dir, home)
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     steps = [
         (
             "Symlinks",
             lambda: check_symlinks(aikito_dir, home, inspection=inspection),
         ),
         ("Orphans", lambda: check_orphans(aikito_dir, home, inspection=inspection)),
-        ("LocalState", lambda: check_local_state(home)),
+        ("LocalState", lambda: check_local_state(home, inspection=inspection)),
         (
             "Memory",
             lambda: check_memory_integrity(
-                aikito_dir, home, stale_days_override=stale_days
+                aikito_dir,
+                home,
+                stale_days_override=stale_days,
+                inspection=inspection,
             ),
         ),
         ("Drift", lambda: check_drift(aikito_dir, home, inspection=inspection)),
-        ("Security", lambda: check_security(aikito_dir, home)),
-        ("Environment", lambda: check_environment(aikito_dir, home)),
-        ("Adoption", lambda: check_adoption(aikito_dir, home)),
-        ("ConflictMarkers", lambda: check_conflict_markers(aikito_dir, home)),
-        ("Projects", lambda: check_projects(aikito_dir, home)),
+        ("Security", lambda: check_security(aikito_dir, home, inspection=inspection)),
+        (
+            "Environment",
+            lambda: check_environment(aikito_dir, home, inspection=inspection),
+        ),
+        ("Adoption", lambda: check_adoption(aikito_dir, home, inspection=inspection)),
+        (
+            "ConflictMarkers",
+            lambda: check_conflict_markers(aikito_dir, home, inspection=inspection),
+        ),
+        ("Projects", lambda: check_projects(aikito_dir, home, inspection=inspection)),
         (
             "Validation",
             lambda: check_validation(aikito_dir, home, inspection=inspection),
         ),
         # Keep check_config_syntax last: it's the slowest section (parses every
         # workspace config file), so cheaper checks report first.
-        ("Configuration", lambda: check_config_syntax(aikito_dir, home)),
+        (
+            "Configuration",
+            lambda: check_config_syntax(aikito_dir, home, inspection=inspection),
+        ),
     ]
     sections = []
     try:

@@ -516,7 +516,7 @@ function showWorkspace(overview, remember = true) {
   addBackButton();
 }
 
-async function renderGroup(title, entries, section) {
+async function renderGroup(title, entries, section, overviewPromise = null) {
   section.className = "group";
   section.innerHTML = `<div class="group-label">${title}</div>`;
   const renderedEntries = await Promise.all(
@@ -548,7 +548,15 @@ async function renderGroup(title, entries, section) {
         };
         return button;
       }
-      const items = await get(`/api/${kind}`);
+      let items;
+      if (overviewPromise && (kind === "projects" || kind === "agents")) {
+        const overview = await overviewPromise;
+        items = Array.isArray(overview?.[kind])
+          ? overview[kind]
+          : await get(`/api/${kind}`);
+      } else {
+        items = await get(`/api/${kind}`);
+      }
       const disclosure = document.createElement("details");
       disclosure.className = "resource-group";
       const heading = document.createElement("summary");
@@ -598,13 +606,6 @@ async function renderGroup(title, entries, section) {
   try {
     restoreCachedWorkspace();
 
-    const remotePromise = get("/api/remote")
-      .then((remote) => {
-        updateStoreBadge(remote);
-        return remote;
-      })
-      .catch(() => null);
-
     const overviewPromise = get("/api/overview")
       .then((overview) => {
         document.querySelector("#workspace").textContent = overview.workspace;
@@ -616,36 +617,11 @@ async function renderGroup(title, entries, section) {
         health.className = overview.healthy ? "ok" : "issue";
         updateStoreBadge(overview);
         showWorkspace(overview);
-
-        remotePromise.then((remote) => {
-          if (remote) {
-            overview.remote = remote;
-            updateStoreBadge(overview);
-            const storeCard = document.querySelector("#workspace-store-card");
-            if (storeCard) {
-              const storeBound = Boolean(remote.store_id);
-              const storeTitle = storeBound
-                ? "Synchronization"
-                : "Connect synchronization";
-              const storeDesc = storeBound
-                ? "View synchronization activity, connected devices, and connection settings."
-                : "Connect this workspace to synchronize encrypted resources across your devices.";
-              const storeMeta = storeBound
-                ? (remote.service?.running ? "sync active" : "sync idle")
-                : "Not connected";
-              const titleBtn = storeCard.querySelector("h2 button");
-              if (titleBtn) titleBtn.textContent = storeTitle;
-              const descP = storeCard.querySelector("p");
-              if (descP) descP.textContent = storeDesc;
-              const metaDiv = storeCard.querySelector(".project-card-meta");
-              if (metaDiv) metaDiv.textContent = storeMeta;
-            }
-          }
-        });
         return overview;
       })
       .catch((error) => {
         content.textContent = error.message;
+        return null;
       });
 
     const groupSections = groups.map(([title]) => {
@@ -658,7 +634,7 @@ async function renderGroup(title, entries, section) {
 
     await Promise.all(
       groups.map((group, idx) =>
-        renderGroup(group[0], group[1], groupSections[idx])
+        renderGroup(group[0], group[1], groupSections[idx], overviewPromise)
       )
     );
     await overviewPromise;

@@ -5,11 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..agents import load_agent_definitions
 from ..doctor import run_doctor
 from ..plan_observation import OperationEffect, PlanOperationView
-from ..project import collect_project_summaries
-from ..subagent import load_subagent_definitions
+from .inspection import create_inspection_context
 from .paths import resolve_workspace
 from .sync import build_workspace_sync_plan
 
@@ -196,11 +194,13 @@ class Workspace:
 
     def inspect(self) -> WorkspaceInspectionResult:
         """Return a strictly read-only structured inspection of the workspace."""
+        inspection = create_inspection_context(self.path, self.home)
+
         # 1. Configured agents
         agents_dir = self.path / "agents"
         if agents_dir.is_dir():
             try:
-                agents_def = load_agent_definitions(self.path, self.home)
+                agents_def = inspection.agents
                 configured_agents = tuple(sorted(agents_def.keys()))
             except Exception:
                 configured_agents = ()
@@ -208,7 +208,7 @@ class Workspace:
             configured_agents = ()
 
         # 2. Projects
-        project_summaries = collect_project_summaries(self.path, self.home)
+        project_summaries = inspection.project_summaries
         projects = tuple(
             WorkspaceProjectView(
                 name=p.name,
@@ -246,7 +246,7 @@ class Workspace:
         subagents_dir = self.path / "subagents"
         if subagents_dir.is_dir():
             try:
-                subs = load_subagent_definitions(self.path, home=self.home)
+                subs = inspection.subagent_definitions
                 subagents_set.update(subs.keys())
             except Exception:
                 pass
@@ -257,7 +257,7 @@ class Workspace:
         subagents = tuple(sorted(subagents_set))
 
         # 6. Diagnostics & readiness
-        doctor_report = run_doctor(self.path, self.home)
+        doctor_report = run_doctor(self.path, self.home, inspection=inspection)
         findings: list[WorkspaceFinding] = []
         for section in doctor_report.sections:
             for f in section.findings:

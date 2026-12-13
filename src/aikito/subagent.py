@@ -263,12 +263,18 @@ class SubagentExecutionResult:
 
 
 def load_all_agents(
-    aikito_dir: Path, home: Path
+    aikito_dir: Path,
+    home: Path,
+    *,
+    agents: Mapping[str, Agent] | None = None,
 ) -> tuple[dict[str, AgentSubagentConfig], set[str]]:
-    try:
-        agents_data = load_agent_definitions(aikito_dir, home)
-    except AgentRegistryError as exc:
-        raise SubagentConfigError(str(exc)) from exc
+    if agents is not None:
+        agents_data = agents
+    else:
+        try:
+            agents_data = load_agent_definitions(aikito_dir, home)
+        except AgentRegistryError as exc:
+            raise SubagentConfigError(str(exc)) from exc
     subagent_configs: dict[str, AgentSubagentConfig] = {}
     for agent_name, agent in agents_data.items():
         capability = agent.subagents
@@ -293,7 +299,11 @@ def load_all_agents(
 
 
 def load_subagent_definitions(
-    aikito_dir: Path, allow_empty: bool = False, *, home: Path | None = None
+    aikito_dir: Path,
+    allow_empty: bool = False,
+    *,
+    home: Path | None = None,
+    agents: Mapping[str, Agent] | None = None,
 ) -> dict[str, SubagentDefinition]:
     from .workspace.layout import (
         WorkspaceLayoutError,
@@ -308,12 +318,13 @@ def load_subagent_definitions(
     directory = aikito_dir / SUBAGENTS_DIR
     if not directory.is_dir() or directory.is_symlink():
         raise SubagentConfigError(f"Subagents directory missing or unsafe: {directory}")
-    try:
-        agents = load_agent_definitions(
-            aikito_dir, home if home is not None else Path.home()
-        )
-    except AgentRegistryError as exc:
-        raise SubagentConfigError(str(exc)) from exc
+    if agents is None:
+        try:
+            agents = load_agent_definitions(
+                aikito_dir, home if home is not None else Path.home()
+            )
+        except AgentRegistryError as exc:
+            raise SubagentConfigError(str(exc)) from exc
     definitions: dict[str, SubagentDefinition] = {}
     for instr_path in sorted(directory.iterdir()):
         if instr_path.name in (".DS_Store", "Thumbs.db", "desktop.ini"):
@@ -426,10 +437,17 @@ def build_subagent_plan(
     gate_installed: bool = True,
     force_targets: Sequence[str] | None = None,
     prune: bool = False,
+    *,
+    agents: Mapping[str, Agent] | None = None,
+    definitions: Mapping[str, SubagentDefinition] | None = None,
 ) -> SubagentPlan:
-    subagent_configs, all_agent_names = load_all_agents(aikito_dir, home)
-    subagent_defs = load_subagent_definitions(
-        aikito_dir, allow_empty=allow_empty, home=home
+    subagent_configs, all_agent_names = load_all_agents(aikito_dir, home, agents=agents)
+    subagent_defs = (
+        dict(definitions)
+        if definitions is not None
+        else load_subagent_definitions(
+            aikito_dir, allow_empty=allow_empty, home=home, agents=agents
+        )
     )
 
     authorized_force: set[str] = set()

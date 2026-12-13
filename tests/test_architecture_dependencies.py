@@ -540,6 +540,55 @@ for name in aikito.workspace.__all__:
                         )
         self.assertEqual(violations, [])
 
+    def test_doctor_and_status_are_peers(self) -> None:
+        """doctor and status are peers; neither may import the other."""
+        pairs = (("doctor.py", "status"), ("status.py", "doctor"))
+        violations: list[str] = []
+        for relative, forbidden in pairs:
+            tree = ast.parse(
+                (SRC / relative).read_text(encoding="utf-8"),
+                filename=str(SRC / relative),
+            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    top = node.module.removeprefix("aikito.").split(".")[0]
+                    if top == forbidden:
+                        violations.append(
+                            f"{relative}:{node.lineno} imports {node.module}"
+                        )
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.removeprefix("aikito.").split(".")[0]
+                        if top == forbidden:
+                            violations.append(
+                                f"{relative}:{node.lineno} imports {alias.name}"
+                            )
+        self.assertEqual(violations, [])
+
+    def test_domain_collection_modules_do_not_import_render(self) -> None:
+        """Diagnostics and status collectors import models from report_models, not render."""
+        violations: list[str] = []
+        for relative in ("doctor.py", "status.py", "resolve.py", "report_models.py"):
+            tree = ast.parse(
+                (SRC / relative).read_text(encoding="utf-8"),
+                filename=str(SRC / relative),
+            )
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    top = node.module.removeprefix("aikito.").split(".")[0]
+                    if top == "render":
+                        violations.append(
+                            f"{relative}:{node.lineno} imports {node.module}"
+                        )
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        top = alias.name.removeprefix("aikito.").split(".")[0]
+                        if top == "render":
+                            violations.append(
+                                f"{relative}:{node.lineno} imports {alias.name}"
+                            )
+        self.assertEqual(violations, [])
+
 
 if __name__ == "__main__":
     unittest.main()

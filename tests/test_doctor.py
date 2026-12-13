@@ -2081,6 +2081,88 @@ class DoctorOverlayGuidanceTest(unittest.TestCase):
         ]
         self.assertEqual(link_fails, [])
 
+    def test_doctor_report_to_dict_schema_with_and_without_fixes(self) -> None:
+        report = DoctorReport(
+            sections=[
+                DoctorSection(
+                    name="Projects",
+                    findings=[
+                        Finding(
+                            status="FAIL",
+                            message="Broken link",
+                            fix_hint="aikito sync",
+                            code="project.runtime",
+                            resource="demo",
+                            source="projects/demo/agent.toml",
+                            reason="missing target",
+                            actions=(FindingAction("Sync", "aikito sync"),),
+                        ),
+                        Finding(status="WARN", message="Minor notice"),
+                    ],
+                )
+            ]
+        )
+        without_fixes = report.to_dict()
+        self.assertEqual(without_fixes["fail_count"], 1)
+        self.assertEqual(without_fixes["warn_count"], 1)
+        self.assertNotIn("fixes", without_fixes)
+        self.assertEqual(
+            without_fixes["sections"][0]["findings"][0]["actions"],
+            [{"label": "Sync", "command": "aikito sync"}],
+        )
+
+        with_fixes = report.to_dict(fixes=["cleaned state"])
+        self.assertEqual(with_fixes["fixes"], ["cleaned state"])
+
+    def test_run_doctor_reuses_single_inspection_context_across_checks(self) -> None:
+        from aikito.agents import load_agent_definitions as real_load_agents
+        from aikito.mcp import load_agent_specs as real_load_mcp_specs
+        from aikito.project import (
+            collect_project_summaries as real_collect_project_summaries,
+        )
+        from aikito.subagent import (
+            load_subagent_definitions as real_load_subagents,
+        )
+
+        # Make project offline so dry-run auto-apply doesn't re-enter checkout planner
+        offline_proj = self.workspace / "projects" / "offline-demo"
+        offline_proj.mkdir(parents=True, exist_ok=True)
+        (offline_proj / "agent.toml").write_text(
+            'path = "~/not-present-on-host"\n', encoding="utf-8"
+        )
+        (self.workspace / "skills.toml").write_text("skills = []\n", encoding="utf-8")
+        (self.workspace / "mcps").mkdir(exist_ok=True)
+        (self.workspace / "subagents").mkdir(exist_ok=True)
+        (self.workspace / "projects" / "demo" / "agent.toml").write_text(
+            'path = "~/also-offline"\n', encoding="utf-8"
+        )
+
+        with (
+            patch(
+                "aikito.workspace.inspection.load_agent_definitions",
+                wraps=real_load_agents,
+            ) as spy_agents,
+            patch(
+                "aikito.workspace.inspection.load_agent_specs",
+                wraps=real_load_mcp_specs,
+            ) as spy_mcp,
+            patch(
+                "aikito.workspace.inspection.load_subagent_definitions",
+                wraps=real_load_subagents,
+            ) as spy_subagents,
+            patch(
+                "aikito.workspace.inspection.collect_project_summaries",
+                wraps=real_collect_project_summaries,
+            ) as spy_projects,
+        ):
+            report = run_doctor(self.workspace, self.home)
+
+        self.assertIsInstance(report, DoctorReport)
+        self.assertEqual(spy_agents.call_count, 1)
+        self.assertEqual(spy_mcp.call_count, 1)
+        self.assertEqual(spy_subagents.call_count, 1)
+        self.assertEqual(spy_projects.call_count, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

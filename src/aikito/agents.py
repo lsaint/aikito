@@ -791,3 +791,12 @@ def resolve_targets(
         raise ValueError(
             f"Unknown resource kind for target resolution: {resource_kind}"
         )
+
+
+def get_consumer_display_name(agent: Agent) -> str:
+    """Use the loaded definition's primary CLI command as its consumer label."""
+    return (
+        agent.detect.commands[0]
+        if agent.detect and agent.detect.commands
+        else agent.name
+    )

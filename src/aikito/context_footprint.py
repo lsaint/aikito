@@ -10,6 +10,7 @@ Uses a zero-dependency Ceil-of-Sum byte approximation: ceil(len(utf-8 bytes) / 4
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -109,6 +110,8 @@ class GlobalContextCache:
         cls,
         aikito_dir: Path,
         always_loaded_skills: frozenset[str] = ALWAYS_LOADED_SKILLS,
+        *,
+        global_skills: Sequence[str] | None = None,
     ) -> GlobalContextCache:
         global_agents = aikito_dir / "global" / "AGENTS.md"
         global_instruction_bytes = 0
@@ -120,17 +123,21 @@ class GlobalContextCache:
             except Exception:
                 pass
 
-        global_skills = load_global_skills_list(aikito_dir)
+        resolved_skills = (
+            tuple(str(s) for s in global_skills)
+            if global_skills is not None
+            else load_global_skills_list(aikito_dir)
+        )
         skills_dir = aikito_dir / "skills"
         skill_bytes_map: dict[str, int] = {}
-        for s_name in global_skills:
+        for s_name in resolved_skills:
             skill_bytes_map[s_name] = get_skill_context_bytes(
                 s_name, skills_dir, always_loaded_skills=always_loaded_skills
             )
 
         return cls(
             global_instruction_bytes=global_instruction_bytes,
-            global_skills=global_skills,
+            global_skills=resolved_skills,
             skill_bytes_map=skill_bytes_map,
         )
 

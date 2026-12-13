@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from .agents import load_agent_definitions
 from .compat import _package_resource_dir, launch_browser
 from .config import get_inbox_path, load_workspace_config
 from .console_access import ConsoleAccess
@@ -27,7 +26,6 @@ from .diff import collect_drift_diffs
 from .doctor import run_doctor
 from .inbox import collect_inbox_rows
 from .mcp import redact_mcp_entry
-from .project import collect_project_summaries
 from .remote_service import (
     bind_workspace_remote,
     get_workspace_remote_status,
@@ -35,6 +33,7 @@ from .remote_service import (
     unbind_workspace_remote,
 )
 from .status import (
+    collect_agent_status_rows,
     collect_mcp_details,
     collect_memory_notes_rows,
     collect_skills_rows,
@@ -42,6 +41,10 @@ from .status import (
     get_status_report_data,
 )
 from .workspace.access_catalog import target as access_target
+from .workspace.inspection import (
+    WorkspaceInspectionContext,
+    create_inspection_context,
+)
 
 
 @functools.cache
@@ -98,8 +101,15 @@ class ConsoleData:
         self.version = version
         self.access = ConsoleAccess(self.aikito_dir, self.home)
 
-    def remote(self) -> dict[str, Any]:
-        status = get_workspace_remote_status(self.aikito_dir, home=self.home)
+    def remote(
+        self, *, inspection: WorkspaceInspectionContext | None = None
+    ) -> dict[str, Any]:
+        raw_status = (
+            inspection.remote_status
+            if inspection is not None
+            else get_workspace_remote_status(self.aikito_dir, home=self.home)
+        )
+        status = dict(raw_status)
         binding = status.get("binding")
         store_id = None
         if binding and binding.get("endpoint"):
@@ -151,15 +161,18 @@ class ConsoleData:
         }
 
     def overview(self) -> dict[str, Any]:
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            f_status = pool.submit(get_status_report_data, self.aikito_dir, self.home)
-            f_inbox = pool.submit(collect_inbox_rows, get_inbox_path(self.aikito_dir))
-            f_projects = pool.submit(
-                collect_project_summaries, self.aikito_dir, self.home
+        inspection = create_inspection_context(self.aikito_dir, self.home)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_status = pool.submit(
+                get_status_report_data,
+                self.aikito_dir,
+                self.home,
+                inspection=inspection,
             )
+            f_inbox = pool.submit(collect_inbox_rows, get_inbox_path(self.aikito_dir))
             status = f_status.result()
             inbox = f_inbox.result()
-            projects = f_projects.result()
+        projects = status.projects
         return {
             "workspace": str(self.aikito_dir),
             "version": self.version,
@@ -177,7 +190,7 @@ class ConsoleData:
             "agents": _json_value(status.agents),
             "memory_scopes": _json_value(status.memories),
             "projects": _json_value(projects),
-            "remote": self.remote(),
+            "remote": self.remote(inspection=inspection),
         }
 
     def _instruction_resources(self) -> dict[str, tuple[Path, str]]:
@@ -206,7 +219,10 @@ class ConsoleData:
                 for name, (path, scope) in self._instruction_resources().items()
             ]
         if kind == "skills":
-            return _json_value(collect_skills_rows(self.aikito_dir))
+            inspection = create_inspection_context(self.aikito_dir, self.home)
+            return _json_value(
+                collect_skills_rows(self.aikito_dir, inspection=inspection)
+            )
         if kind == "mcps":
             return [
                 {"name": path.stem, "path": str(path)}
@@ -220,11 +236,11 @@ class ConsoleData:
         if kind == "memory":
             return _json_value(collect_memory_notes_rows(self.aikito_dir, self.home))
         if kind == "projects":
-            return _json_value(collect_project_summaries(self.aikito_dir, self.home))
+            inspection = create_inspection_context(self.aikito_dir, self.home)
+            return _json_value(list(inspection.project_summaries))
         if kind == "agents":
-            return _json_value(
-                get_status_report_data(self.aikito_dir, self.home).agents
-            )
+            agent_rows, _, _, _ = collect_agent_status_rows(self.aikito_dir, self.home)
+            return _json_value(agent_rows)
         raise FileNotFoundError(kind)
 
     def resource(self, kind: str, name: str) -> dict[str, Any]:
@@ -236,16 +252,16 @@ class ConsoleData:
             return self._markdown_detail(name, path, scope, "Canonical")
         if kind == "skills":
             path = _safe_child(self.aikito_dir / "skills", f"{name}/SKILL.md")
+            inspection = create_inspection_context(self.aikito_dir, self.home)
             rows = [
                 row
-                for row in collect_skills_rows(self.aikito_dir)
+                for row in collect_skills_rows(self.aikito_dir, inspection=inspection)
                 if row.skill_name == name
             ]
             scope = rows[0].scope if rows else "Unknown"
             detail = self._markdown_detail(name, path, scope, "Canonical")
             detail["consumers"] = [
-                agent.display_name
-                for agent in load_agent_definitions(self.aikito_dir, self.home).values()
+                agent.display_name for agent in inspection.agents.values()
             ]
             return detail
         if kind == "subagents":
@@ -293,12 +309,9 @@ class ConsoleData:
             ).memory.stale_days
             return detail
         if kind == "projects":
+            inspection = create_inspection_context(self.aikito_dir, self.home)
             project = next(
-                (
-                    item
-                    for item in collect_project_summaries(self.aikito_dir, self.home)
-                    if item.name == name
-                ),
+                (item for item in inspection.project_summaries if item.name == name),
                 None,
             )
             if project is None:
@@ -313,14 +326,9 @@ class ConsoleData:
                 "project_summary": True,
             }
         if kind == "agents":
+            agent_rows, _, _, _ = collect_agent_status_rows(self.aikito_dir, self.home)
             row = next(
-                (
-                    item
-                    for item in get_status_report_data(
-                        self.aikito_dir, self.home
-                    ).agents
-                    if item.agent_name == name
-                ),
+                (item for item in agent_rows if item.agent_name == name),
                 None,
             )
             if row is None:
@@ -336,12 +344,15 @@ class ConsoleData:
         raise FileNotFoundError(f"{kind}/{name}")
 
     def doctor(self) -> dict[str, Any]:
-        return _json_value(run_doctor(self.aikito_dir, self.home))
+        return run_doctor(self.aikito_dir, self.home).to_dict()
 
     def diff(self) -> list[dict[str, str]]:
+        inspection = create_inspection_context(self.aikito_dir, self.home)
         return [
             {"resource": item.display_label, "diff": item.diff}
-            for item in collect_drift_diffs(self.aikito_dir, self.home)
+            for item in collect_drift_diffs(
+                self.aikito_dir, self.home, inspection=inspection
+            )
         ]
 
     def _markdown_resources(self) -> dict[Path, dict[str, str]]:

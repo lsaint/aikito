@@ -299,17 +299,26 @@ class _AdoptionDefinitions:
 
 
 def _adoption_definitions(
-    aikito_dir: Path | None, home: Path, errors: list[Finding] | None = None
+    aikito_dir: Path | None,
+    home: Path,
+    errors: list[Finding] | None = None,
+    *,
+    registered_agents: Mapping[str, AgentDefinition] | None = None,
 ) -> _AdoptionDefinitions:
     registered: dict[str, AgentDefinition] = {}
     valid = True
     agents_path = aikito_dir / "agents" if aikito_dir is not None else None
     if agents_path is not None and agents_path.is_dir():
-        try:
-            registered = load_agent_definitions(aikito_dir, home)
-        except AgentRegistryError as exc:
-            valid = False
-            _record_scan_error(errors, str(exc), source=agents_path, resource="agents")
+        if registered_agents is not None:
+            registered = dict(registered_agents)
+        else:
+            try:
+                registered = load_agent_definitions(aikito_dir, home)
+            except AgentRegistryError as exc:
+                valid = False
+                _record_scan_error(
+                    errors, str(exc), source=agents_path, resource="agents"
+                )
     definitions = dict(registered)
     for name in BUILTIN_AGENTS:
         definitions.setdefault(name, bundled_agent_definition(name, home))
@@ -1337,6 +1346,7 @@ def build_adopt_plan(
     *,
     skip: tuple[str, ...] | list[str] | None = None,
     request: AdoptRequest | None = None,
+    registered_agents: Mapping[str, AgentDefinition] | None = None,
 ) -> AdoptPlan:
     if request is not None:
         workspace = request.workspace
@@ -1350,7 +1360,9 @@ def build_adopt_plan(
 
     errors: list[Finding] = []
     builtin_mcps: list[Tuple[str, str]] = []
-    loaded = _adoption_definitions(workspace, resolved_home, errors)
+    loaded = _adoption_definitions(
+        workspace, resolved_home, errors, registered_agents=registered_agents
+    )
     definitions = loaded.definitions
     instructions = scan_instructions(
         workspace, resolved_home, errors=errors, definitions=definitions

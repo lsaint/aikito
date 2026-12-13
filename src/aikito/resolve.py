@@ -25,7 +25,7 @@ from .compat import (
     safe_relative_path,
     split_command,
 )
-from .render import SkillRow
+from .report_models import SkillRow
 from .status import collect_skills_rows
 from .subagent import SubagentConfigError, load_subagent_definitions
 

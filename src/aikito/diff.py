@@ -1,11 +1,13 @@
 """Render safe unified diffs for all resources reported as drifted."""
 
+from __future__ import annotations
+
 import difflib
 import json
 import posixpath
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .diff_model import DriftDiff
 from .mcp import (
@@ -17,6 +19,9 @@ from .mcp import (
 )
 from .project import collect_project_skill_diffs
 from .subagent import build_subagent_plan
+
+if TYPE_CHECKING:
+    from .workspace.inspection import WorkspaceInspectionContext
 
 
 def _json_lines(value: dict[str, Any]) -> list[str]:
@@ -54,19 +59,33 @@ def collect_drift_diffs(
     *,
     project_filter: str | None = None,
     kind: str | None = None,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> list[DriftDiff]:
     """Collect diffs, reading only the requested resource kind when specified."""
     results: list[DriftDiff] = []
     if kind in (None, "mcp"):
-        try:
-            specs = load_agent_specs(aikito_dir, home)
-            plan = build_mcp_plan(aikito_dir, home, specs=specs)
-        except Exception:
-            specs = load_agent_specs(aikito_dir, home)
+        if inspection is not None:
+            specs = inspection.mcp_specs
+            try:
+                inspection.ensure_mcp_plan()
+            except Exception:
+                pass
             plan = None
+        else:
+            try:
+                specs = load_agent_specs(aikito_dir, home)
+                plan = build_mcp_plan(aikito_dir, home, specs=specs)
+            except Exception:
+                specs = load_agent_specs(aikito_dir, home)
+                plan = None
 
         for spec in specs:
-            if evaluate_spec_status(spec, home=home, plan=plan) not in (
+            status = (
+                inspection.mcp_status(spec)
+                if inspection is not None
+                else evaluate_spec_status(spec, home=home, plan=plan)
+            )
+            if status not in (
                 "DRIFT",
                 "UPDATE",
             ):
@@ -95,7 +114,11 @@ def collect_drift_diffs(
 
     if kind in (None, "subagent"):
         try:
-            subagent_plan = build_subagent_plan(aikito_dir, home, allow_empty=True)
+            subagent_plan = (
+                inspection.subagent_plan
+                if inspection is not None
+                else build_subagent_plan(aikito_dir, home, allow_empty=True)
+            )
         except Exception:
             subagent_plan = None
 
@@ -126,7 +149,12 @@ def collect_drift_diffs(
 
     if kind in (None, "project_skill"):
         results.extend(
-            collect_project_skill_diffs(aikito_dir, home, project_filter=project_filter)
+            collect_project_skill_diffs(
+                aikito_dir,
+                home,
+                project_filter=project_filter,
+                inspection=inspection,
+            )
         )
 
     return results

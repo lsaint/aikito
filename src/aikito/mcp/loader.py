@@ -1,6 +1,7 @@
 """Loader for MCP server definitions from workspace configuration."""
 
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +64,12 @@ def _load_basic_token_auth(
     return BasicTokenAuth(**fields)
 
 
-def load_agent_specs(aikito_dir: Path, home: Path) -> list[AgentSpec]:
+def load_agent_specs(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    agents: Mapping[str, AgentDefinition] | None = None,
+) -> list[AgentSpec]:
     mcps_dir = aikito_dir / DEFAULT_MCPS_DIR
     if not mcps_dir.exists():
         raise MCPConfigError(f"MCP config directory not found: {mcps_dir}")
@@ -89,7 +95,11 @@ def load_agent_specs(aikito_dir: Path, home: Path) -> list[AgentSpec]:
         else:
             servers[server_name] = document
 
-    registry = _load_agent_definitions(aikito_dir, home)
+    registry = (
+        dict(agents)
+        if agents is not None
+        else _load_agent_definitions(aikito_dir, home)
+    )
 
     specs = []
     for server_name, server in servers.items():

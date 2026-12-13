@@ -42,7 +42,6 @@ from .workspace.paths import (
 )
 
 if TYPE_CHECKING:
-    from .render import DoctorReport
     from .workspace.sync import GlobalSyncExecutionResult
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
@@ -124,7 +123,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
         ".inbox",
         "resolve_inbox_target_for_command",
     ),
-    "DoctorReport": (".render", "DoctorReport"),
+    "DoctorReport": (".report_models", "DoctorReport"),
     "render_doctor_report": (".render", "render_doctor_report"),
     "render_status_report": (".render", "render_status_report"),
     "render_workspace_sync_plan": (".render", "render_workspace_sync_plan"),
@@ -1407,37 +1406,7 @@ def cmd_doctor(args: argparse.Namespace) -> None:
     )
 
     if getattr(args, "json", False):
-
-        def _report_to_dict(r: DoctorReport) -> dict:
-            return {
-                "sections": [
-                    {
-                        "name": s.name,
-                        "findings": [
-                            {
-                                "status": f.status,
-                                "message": f.message,
-                                "fix_hint": f.fix_hint,
-                                "code": f.code,
-                                "resource": f.resource,
-                                "source": f.source,
-                                "reason": f.reason,
-                                "actions": [
-                                    {"label": action.label, "command": action.command}
-                                    for action in f.actions
-                                ],
-                            }
-                            for f in s.findings
-                        ],
-                    }
-                    for s in r.sections
-                ],
-                "fail_count": r.fail_count,
-                "warn_count": r.warn_count,
-                "fixes": fixes,
-            }
-
-        print(json.dumps(_report_to_dict(report), ensure_ascii=False, indent=2))
+        print(json.dumps(report.to_dict(fixes=fixes), ensure_ascii=False, indent=2))
     else:
         print(
             render_doctor_report(

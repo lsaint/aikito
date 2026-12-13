@@ -11,7 +11,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from .agents import check_agent_availability, load_agent_definitions
+from .agents import (
+    check_agent_availability,
+    get_consumer_display_name,
+    load_agent_definitions,
+)
 from .inspection import InspectionStatus, ResourceInspectionView
 from .mcp import (
     load_agent_specs,
@@ -24,11 +28,9 @@ from .context_footprint import extract_skill_description
 from .instructions import get_global_instruction_path
 from .memory import extract_note_title
 from .project import (
-    collect_project_summaries,
     get_instructions_line_count_display,
-    resolve_project_binding,
 )
-from .render import (
+from .report_models import (
     AgentStatusRow,
     GlobalSummary,
     MCPServerRow,
@@ -38,7 +40,6 @@ from .render import (
     SkillRow,
     StatusReportData,
     SubagentRow,
-    get_consumer_display_name,
 )
 from .subagent import SubagentConfigError
 from .workspace.inspection import WorkspaceInspectionContext, create_inspection_context
@@ -222,12 +223,15 @@ def collect_subagent_details(
     from .subagent import (
         get_target_subagent_path,
         load_all_agents,
-        load_subagent_definitions,
     )
 
     inspection = inspection or create_inspection_context(aikito_dir, home)
-    agent_configs, all_agent_names = load_all_agents(aikito_dir, home)
-    subagent_defs = load_subagent_definitions(aikito_dir, allow_empty=True, home=home)
+    try:
+        cached_agents = inspection.agents
+    except Exception:
+        cached_agents = None
+    agent_configs, _ = load_all_agents(aikito_dir, home, agents=cached_agents)
+    subagent_defs = inspection.subagent_definitions
     try:
         inspections = inspection.subagent_views
     except SubagentConfigError:
@@ -299,7 +303,23 @@ def collect_subagent_details(
     return rows
 
 
-def _get_skills_list(aikito_dir: Path) -> list[str]:
+def _get_skills_list(
+    aikito_dir: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> list[str]:
+    if inspection is not None:
+        snap = inspection.skills_config
+        if not snap.exists:
+            return []
+        if snap.error is not None:
+            print(
+                f"[WARN] Failed to read global skills configuration: {snap.error}",
+                file=sys.stderr,
+            )
+            return []
+        return list(snap.skills)
+
     skills_toml_path = aikito_dir / "skills.toml"
     if not skills_toml_path.exists():
         return []
@@ -348,7 +368,7 @@ def collect_agent_status_rows(
         if v.target_path
     }
 
-    global_skills = _get_skills_list(aikito_dir)
+    global_skills = _get_skills_list(aikito_dir, inspection=inspection)
     total_global_skills = len(global_skills)
 
     skill_inspections = inspection.skill_views(global_skills)
@@ -619,75 +639,64 @@ def collect_memory_status_rows(
     )
 
     # Project Memory (scan <workspace>/projects/<project_name>)
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_folder in sorted(projects_dir.iterdir()):
-            if proj_folder.is_dir():
-                proj_mem = proj_folder / "memory"
-                proj_notes = proj_mem / "notes"
-                canonical_status = "OK" if proj_notes.is_dir() else "MISSING"
-                if canonical_status != "OK":
-                    mem_issues += 1
+    for proj_cfg in inspection.project_configs:
+        proj_mem = proj_cfg.project_dir / "memory"
+        proj_notes = proj_mem / "notes"
+        canonical_status = "OK" if proj_notes.is_dir() else "MISSING"
+        if canonical_status != "OK":
+            mem_issues += 1
 
-                proj_notes_count = (
-                    len(list(proj_notes.glob("*.md"))) if proj_notes.is_dir() else 0
+        proj_notes_count = (
+            len(list(proj_notes.glob("*.md"))) if proj_notes.is_dir() else 0
+        )
+        total_notes += proj_notes_count
+
+        p_link_status = "N/A"
+        if proj_cfg.exists:
+            if proj_cfg.error is not None:
+                print(
+                    f"[WARN] Failed to read configuration for project '{proj_cfg.name}': {proj_cfg.error}",
+                    file=sys.stderr,
                 )
-                total_notes += proj_notes_count
+            p_link_status = _project_memory_link_status(
+                inspection,
+                proj_cfg.name,
+                proj_cfg.data or {},
+                proj_cfg.binding,
+                unbound_status="N/A",
+            )
+            if p_link_status in ("CONFLICT", "MISSING"):
+                mem_issues += 1
 
-                # Read local codebase path from projects/<name>/agent.toml
-                agent_toml = proj_folder / "agent.toml"
-                p_link_status = "N/A"
-                if agent_toml.is_file():
-                    try:
-                        with open(agent_toml, "rb") as f:
-                            toml_data = tomllib.load(f)
-                        binding = resolve_project_binding(toml_data, home)
-                    except (tomllib.TOMLDecodeError, OSError) as exc:
-                        print(
-                            f"[WARN] Failed to read configuration for project '{proj_folder.name}': {exc}",
-                            file=sys.stderr,
-                        )
-                        toml_data = {}
-                        binding = None
-
-                    p_link_status = _project_memory_link_status(
-                        inspection,
-                        proj_folder.name,
-                        toml_data,
-                        binding,
-                        unbound_status="N/A",
-                    )
-                    if p_link_status in ("CONFLICT", "MISSING"):
-                        mem_issues += 1
-                else:
-                    p_link_status = "N/A"
-
-                rows.append(
-                    MemoryStatusRow(
-                        name=proj_folder.name,
-                        scope="Project",
-                        status=(
-                            canonical_status
-                            if canonical_status != "OK"
-                            else p_link_status
-                        ),
-                        notes_count=proj_notes_count,
-                        updated_on=latest_memory_update(proj_mem),
-                    )
-                )
+        rows.append(
+            MemoryStatusRow(
+                name=proj_cfg.name,
+                scope="Project",
+                status=(
+                    canonical_status if canonical_status != "OK" else p_link_status
+                ),
+                notes_count=proj_notes_count,
+                updated_on=latest_memory_update(proj_mem),
+            )
+        )
 
     return rows, total_notes, mem_issues
 
 
-def get_status_report_data(aikito_dir: Path, home: Path) -> StatusReportData:
-    inspection = create_inspection_context(aikito_dir, home)
+def get_status_report_data(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> StatusReportData:
+    inspection = inspection or create_inspection_context(aikito_dir, home)
     agent_rows, agent_issues, total_subagents, total_mcp = collect_agent_status_rows(
         aikito_dir, home, inspection=inspection
     )
     memory_rows, total_memory_notes, mem_issues = collect_memory_status_rows(
         aikito_dir, home, inspection=inspection
     )
-    skills_list = _get_skills_list(aikito_dir)
+    skills_list = _get_skills_list(aikito_dir, inspection=inspection)
     total_skills_count = len(skills_list)
     total_issues = agent_issues + mem_issues
 
@@ -727,7 +736,7 @@ def get_status_report_data(aikito_dir: Path, home: Path) -> StatusReportData:
         subagent_count=global_sub_str,
     )
 
-    projects = collect_project_summaries(aikito_dir, home)
+    projects = list(inspection.project_summaries)
 
     consumer_names = sorted(
         dict.fromkeys((a.consumer_name or a.agent_name) for a in agent_rows)
@@ -735,9 +744,7 @@ def get_status_report_data(aikito_dir: Path, home: Path) -> StatusReportData:
 
     remote_status = None
     try:
-        from .remote_service import get_workspace_remote_status
-
-        raw_remote = get_workspace_remote_status(aikito_dir, home=home)
+        raw_remote = inspection.remote_status
         if raw_remote.get("binding"):
             remote_status = raw_remote
     except Exception:
@@ -830,34 +837,23 @@ def collect_subagents_matrix(
     inspection: WorkspaceInspectionContext | None = None,
 ) -> tuple[list[SubagentRow], list[OrphanSubagentFile], list[str]]:
     inspection = inspection or create_inspection_context(aikito_dir, home)
-    try:
-        views = inspection.subagent_views
-    except SubagentConfigError:
-        views = ()
     agents_dict = inspection.agents
     agent_names = [a.display_name for a in agents_dict.values()]
+    try:
+        views = inspection.subagent_views
+        orphan_files = list(inspection.orphan_subagent_files)
+    except SubagentConfigError:
+        views = ()
+        orphan_files = []
 
     subagents_map: dict[str, dict[str, str]] = {}
-    orphan_files: list[OrphanSubagentFile] = []
 
     for view in views:
+        if view.status == InspectionStatus.ORPHAN or view.resource_name == "*":
+            continue
+
         ag_def = agents_dict.get(view.agent) if view.agent else None
         ag_display = ag_def.display_name if ag_def else (view.agent or "")
-
-        if view.status == InspectionStatus.ORPHAN:
-            rel_path = str(view.target_path)
-            if view.target_path:
-                try:
-                    rel_path = f"~/{view.target_path.relative_to(home)}"
-                except ValueError:
-                    pass
-            orphan_files.append(
-                OrphanSubagentFile(agent_display_name=ag_display, file_path=rel_path)
-            )
-            continue
-
-        if view.resource_name == "*":
-            continue
 
         sub_name = view.resource_name
         if sub_name not in subagents_map:
@@ -885,6 +881,7 @@ def collect_memory_notes_rows(
     project: str | None = None,
     *,
     include_global: bool = False,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> list[MemoryNoteRow]:
     rows = []
 
@@ -909,48 +906,40 @@ def collect_memory_notes_rows(
 
     # 2. Project Memory Notes
     if project is None or project.lower() != "global":
-        inspection = create_inspection_context(aikito_dir, home)
-        projects_dir = aikito_dir / "projects"
-        if projects_dir.is_dir():
-            for proj_folder in sorted(projects_dir.iterdir()):
-                if proj_folder.is_dir():
-                    if project is not None and proj_folder.name != project:
-                        continue
-                    proj_mem = proj_folder / "memory"
-                    proj_notes = proj_mem / "notes"
+        inspection = inspection or create_inspection_context(aikito_dir, home)
+        for proj_cfg in inspection.project_configs:
+            if project is not None and proj_cfg.name != project:
+                continue
+            proj_notes = proj_cfg.project_dir / "memory" / "notes"
 
-                    agent_toml = proj_folder / "agent.toml"
-                    link_st = "MISSING"
-                    if agent_toml.is_file():
-                        try:
-                            with open(agent_toml, "rb") as f:
-                                data = tomllib.load(f)
-                            binding = resolve_project_binding(data, home)
-                            link_st = _project_memory_link_status(
-                                inspection,
-                                proj_folder.name,
-                                data,
-                                binding,
-                                unbound_status="MISSING",
-                            )
-                        except Exception:
-                            pass
+            link_st = "MISSING"
+            if proj_cfg.exists and proj_cfg.data is not None:
+                try:
+                    link_st = _project_memory_link_status(
+                        inspection,
+                        proj_cfg.name,
+                        proj_cfg.data,
+                        proj_cfg.binding,
+                        unbound_status="MISSING",
+                    )
+                except Exception:
+                    pass
 
-                    if proj_notes.is_dir():
-                        for p_note in sorted(proj_notes.glob("*.md")):
-                            try:
-                                updated_on = date.fromtimestamp(p_note.stat().st_mtime)
-                            except OSError:
-                                updated_on = None
-                            rows.append(
-                                MemoryNoteRow(
-                                    scope_name=proj_folder.name,
-                                    note_name=p_note.stem,
-                                    title=extract_note_title(p_note),
-                                    link_status=link_st,
-                                    updated_on=updated_on,
-                                )
-                            )
+            if proj_notes.is_dir():
+                for p_note in sorted(proj_notes.glob("*.md")):
+                    try:
+                        updated_on = date.fromtimestamp(p_note.stat().st_mtime)
+                    except OSError:
+                        updated_on = None
+                    rows.append(
+                        MemoryNoteRow(
+                            scope_name=proj_cfg.name,
+                            note_name=p_note.stem,
+                            title=extract_note_title(p_note),
+                            link_status=link_st,
+                            updated_on=updated_on,
+                        )
+                    )
 
     return rows
 
@@ -960,29 +949,46 @@ def _parse_skill_description(skill_dir: Path) -> str:
     return desc if desc is not None else "-"
 
 
-def collect_skills_rows(aikito_dir: Path) -> list[SkillRow]:
-    global_skills = set(_get_skills_list(aikito_dir))
+def collect_skills_rows(
+    aikito_dir: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> list[SkillRow]:
+    global_skills = set(_get_skills_list(aikito_dir, inspection=inspection))
 
     project_skills: dict[str, set[str]] = {}
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_folder in sorted(projects_dir.iterdir()):
-            if proj_folder.is_dir():
-                agent_toml = proj_folder / "agent.toml"
-                if agent_toml.is_file():
-                    try:
-                        with open(agent_toml, "rb") as f:
-                            data = tomllib.load(f)
-                            p_skills = data.get("skills", [])
-                            if isinstance(p_skills, list):
-                                project_skills[proj_folder.name] = set(
-                                    str(s) for s in p_skills
-                                )
-                    except (tomllib.TOMLDecodeError, OSError) as exc:
-                        print(
-                            f"[WARN] Failed to read configuration for project '{proj_folder.name}': {exc}",
-                            file=sys.stderr,
-                        )
+    if inspection is not None:
+        for proj_cfg in inspection.project_configs:
+            if not proj_cfg.exists:
+                continue
+            if proj_cfg.error is not None:
+                print(
+                    f"[WARN] Failed to read configuration for project '{proj_cfg.name}': {proj_cfg.error}",
+                    file=sys.stderr,
+                )
+                continue
+            if proj_cfg.data and isinstance(proj_cfg.data.get("skills"), list):
+                project_skills[proj_cfg.name] = set(proj_cfg.skills)
+    else:
+        projects_dir = aikito_dir / "projects"
+        if projects_dir.is_dir():
+            for proj_folder in sorted(projects_dir.iterdir()):
+                if proj_folder.is_dir():
+                    agent_toml = proj_folder / "agent.toml"
+                    if agent_toml.is_file():
+                        try:
+                            with open(agent_toml, "rb") as f:
+                                data = tomllib.load(f)
+                                p_skills = data.get("skills", [])
+                                if isinstance(p_skills, list):
+                                    project_skills[proj_folder.name] = set(
+                                        str(s) for s in p_skills
+                                    )
+                        except (tomllib.TOMLDecodeError, OSError) as exc:
+                            print(
+                                f"[WARN] Failed to read configuration for project '{proj_folder.name}': {exc}",
+                                file=sys.stderr,
+                            )
 
     skills_dir = aikito_dir / "skills"
     disk_skills = set()

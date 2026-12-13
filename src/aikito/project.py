@@ -1,9 +1,12 @@
 """Inspect copied project skills without mutating canonical or runtime content."""
 
+from __future__ import annotations
+
 import difflib
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from .project_approval import candidate_checkout, checkout_approval_error
 from .context_footprint import GlobalContextCache, estimate_project_context
@@ -19,6 +22,9 @@ from .project_config import (
 )
 from .skill_plan import SkillOperation, SkillTarget, plan_single_skill
 from .skill_runtime import ObservedSkill, inspect_skill_target
+
+if TYPE_CHECKING:
+    from .workspace.inspection import WorkspaceInspectionContext
 
 
 @dataclass(frozen=True)
@@ -261,27 +267,86 @@ def _aggregate_runtime_status(statuses: list[str]) -> str:
     return "OK"
 
 
-def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSummary]:
+def collect_project_summaries(
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
+) -> list[ProjectSummary]:
     """Collect canonical resources and runtime health for registered projects."""
     summaries: list[ProjectSummary] = []
     projects_dir = aikito_dir / "projects"
     if not projects_dir.is_dir():
         return summaries
 
-    global_cache = GlobalContextCache.load(aikito_dir)
+    global_cache = GlobalContextCache.load(
+        aikito_dir,
+        global_skills=inspection.global_skills if inspection is not None else None,
+    )
+    skill_states = (
+        inspection.project_skill_states
+        if inspection is not None
+        else collect_project_skill_states(aikito_dir, home)
+    )
     copied_skill_states = {
         (state.project_name, state.skill_name, str(state.runtime_path)): state
-        for state in collect_project_skill_states(aikito_dir, home)
+        for state in skill_states
     }
-    for project_dir in sorted(projects_dir.iterdir()):
-        if not project_dir.is_dir() or project_dir.name.startswith("."):
+
+    if inspection is not None:
+        raw_projects: list[
+            tuple[Path, Path, dict[str, Any] | None, Any, Exception | None]
+        ] = [
+            (
+                entry.project_dir,
+                entry.config_path,
+                entry.data,
+                entry.binding,
+                entry.error,
+            )
+            for entry in inspection.project_configs
+        ]
+    else:
+        raw_projects = []
+        for project_dir in sorted(projects_dir.iterdir()):
+            if not project_dir.is_dir() or project_dir.name.startswith("."):
+                continue
+            config_path = project_dir / "agent.toml"
+            try:
+                with open(config_path, "rb") as config_file:
+                    loaded_config = tomllib.load(config_file)
+                raw_projects.append(
+                    (
+                        project_dir,
+                        config_path,
+                        loaded_config,
+                        resolve_project_binding(loaded_config, home),
+                        None,
+                    )
+                )
+            except (OSError, ValueError) as exc:
+                raw_projects.append((project_dir, config_path, None, None, exc))
+
+    for project_dir, config_path, config, binding, load_error in raw_projects:
+        if load_error is not None or config is None or binding is None:
+            summaries.append(
+                ProjectSummary(
+                    name=project_dir.name,
+                    path="-",
+                    sync_mode="-",
+                    instructions_status="MISSING",
+                    skills_count=0,
+                    memory_notes_count=0,
+                    runtime_status="INVALID CONFIG",
+                    config_path=config_path,
+                    error=str(load_error or "Invalid project configuration"),
+                )
+            )
             continue
-        config_path = project_dir / "agent.toml"
+
         try:
-            with open(config_path, "rb") as config_file:
-                config = tomllib.load(config_file)
             project_sync_trigger(config)
-        except (OSError, ValueError) as exc:
+        except ValueError as exc:
             summaries.append(
                 ProjectSummary(
                     name=project_dir.name,
@@ -297,7 +362,6 @@ def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSumma
             )
             continue
 
-        binding = resolve_project_binding(config, home)
         candidate_paths = _candidate_path_views(binding, home)
         joined_paths = _joined_candidate_paths(candidate_paths)
         description = config.get("description", "")
@@ -359,13 +423,18 @@ def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSumma
                 agents_dir = project_path / ".agents"
                 statuses: list[str] = []
                 try:
-                    inst_batch = build_project_instruction_batch(
-                        aikito_dir,
-                        project_dir.name,
-                        checkout=project_path,
-                        home=home,
-                    )
-                    inst_plan = plan_instructions(inst_batch, home)
+                    if inspection is not None:
+                        inst_plan = inspection.project_instruction_plan(
+                            project_dir.name, project_path
+                        )
+                    else:
+                        inst_batch = build_project_instruction_batch(
+                            aikito_dir,
+                            project_dir.name,
+                            checkout=project_path,
+                            home=home,
+                        )
+                        inst_plan = plan_instructions(inst_batch, home)
                 except Exception:
                     inst_plan = None
 
@@ -508,13 +577,20 @@ def collect_project_summaries(aikito_dir: Path, home: Path) -> list[ProjectSumma
 
                 project_memory = project_dir / "memory"
                 memory_runtime = agents_dir / "memory"
-                mem_batch = build_project_memory_batch(
-                    aikito_dir,
-                    project_dir.name,
-                    {"memory": memory_refs},
-                    active_checkouts=[active_entry.resolved_path],
-                )
-                mem_plan = plan_project_memory(mem_batch)
+                if inspection is not None:
+                    mem_plan = inspection.project_memory_plan(
+                        project_dir.name,
+                        {"memory": memory_refs},
+                        active_entry.resolved_path,
+                    )
+                else:
+                    mem_batch = build_project_memory_batch(
+                        aikito_dir,
+                        project_dir.name,
+                        {"memory": memory_refs},
+                        active_checkouts=[active_entry.resolved_path],
+                    )
+                    mem_plan = plan_project_memory(mem_batch)
 
                 memory_statuses: list[str] = []
                 memory_issues: list[str] = []
@@ -737,10 +813,38 @@ def collect_single_project_skill_states(
 
 
 def collect_project_skill_states(
-    aikito_dir: Path, home: Path
+    aikito_dir: Path,
+    home: Path,
+    *,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> list[ProjectSkillState]:
     """Classify runtime copies for every project configured with copy mode."""
     states: list[ProjectSkillState] = []
+    if inspection is not None:
+        for proj_cfg in inspection.project_configs:
+            if proj_cfg.data is None or proj_cfg.binding is None:
+                continue
+            try:
+                project_sync_trigger(proj_cfg.data)
+            except ValueError:
+                continue
+            if str(proj_cfg.data.get("sync_mode", "link")).lower() != "copy":
+                continue
+            if not proj_cfg.binding.active_entries:
+                continue
+            skills = list(proj_cfg.skills)
+            for entry in proj_cfg.binding.active_entries:
+                states.extend(
+                    collect_single_project_skill_states(
+                        aikito_dir,
+                        proj_cfg.name,
+                        entry.resolved_path,
+                        skills,
+                        home=home,
+                    )
+                )
+        return states
+
     projects_dir = aikito_dir / "projects"
     if not projects_dir.is_dir():
         return states
@@ -776,11 +880,20 @@ def _is_binary(content: bytes) -> bool:
 
 
 def collect_project_skill_diffs(
-    aikito_dir: Path, home: Path, *, project_filter: str | None = None
+    aikito_dir: Path,
+    home: Path,
+    *,
+    project_filter: str | None = None,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> list[DriftDiff]:
     """Return unified diffs for every drifted copied project skill."""
     results: list[DriftDiff] = []
-    for state in collect_project_skill_states(aikito_dir, home):
+    skill_states = (
+        inspection.project_skill_states
+        if inspection is not None
+        else collect_project_skill_states(aikito_dir, home)
+    )
+    for state in skill_states:
         if project_filter is not None and state.project_name != project_filter:
             continue
         if state.status != "DRIFT":

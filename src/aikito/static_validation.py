@@ -12,7 +12,7 @@ import tomllib
 from collections import defaultdict
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .agents import (
     AgentDefinition,
@@ -29,9 +29,12 @@ from .instructions import (
     get_global_instruction_path,
     normalize_instructions_content,
 )
-from .project_config import resolve_project_binding
+from .project_config import ProjectBinding, resolve_project_binding
 from .templating import BUNDLED_SKILL_NAMES, bundled_skill_path
 from .workspace.layout import WorkspaceLayoutError, parse_subagent_file
+
+if TYPE_CHECKING:
+    from .workspace.inspection import WorkspaceInspectionContext
 
 _IGNORED_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
 _OVERLAY_BLOCK_RE = re.compile(
@@ -412,6 +415,8 @@ def _check_scope_integrity(
     home: Path,
     global_skills: list[str],
     project_docs: list[tuple[str, Path, dict[str, Any] | None]],
+    *,
+    project_bindings: Mapping[str, ProjectBinding | None] | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
     findings.extend(_check_skill_list_integrity(global_skills, "skills.toml"))
@@ -478,7 +483,13 @@ def _check_scope_integrity(
 
         # Offline / unbound projects are skipped by check_projects; verify their
         # declared skills statically so CI and offline runs catch missing sources.
-        binding = resolve_project_binding(doc, home)
+        binding = (
+            project_bindings[proj_name]
+            if project_bindings is not None
+            and proj_name in project_bindings
+            and project_bindings[proj_name] is not None
+            else resolve_project_binding(doc, home)
+        )
         if not binding.active_entries:
             for p_skill in unique_proj:
                 if (
@@ -807,9 +818,12 @@ def _check_instruction_references(
     skills_doc: dict[str, Any] | None,
     global_skills: list[str],
     project_docs: list[tuple[str, Path, dict[str, Any] | None]],
+    *,
+    stems_by_scope: Mapping[str, set[str]] | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    stems_by_scope = collect_memory_note_stems(aikito_dir)
+    if stems_by_scope is None:
+        stems_by_scope = collect_memory_note_stems(aikito_dir)
 
     instruction_files: list[tuple[str, str, Path, set[str] | None]] = []
     global_path = get_global_instruction_path(aikito_dir)
@@ -899,28 +913,46 @@ def collect_static_validation_findings(
     home: Path,
     *,
     agents: dict[str, AgentDefinition] | None = None,
+    inspection: WorkspaceInspectionContext | None = None,
 ) -> list[Finding]:
     """Run all Level 1 Phase 1 static validation checks and return Findings."""
     findings: list[Finding] = []
 
     if agents is None:
         try:
-            agents = load_agent_definitions(aikito_dir, home)
+            agents = (
+                inspection.agents
+                if inspection is not None
+                else load_agent_definitions(aikito_dir, home)
+            )
         except AgentRegistryError:
             agents = None
 
-    skills_doc = _load_toml_safe(aikito_dir / "skills.toml")
-    global_skills = _load_skill_names(skills_doc)
+    if inspection is not None:
+        skills_doc = inspection.skills_config.data
+        project_docs: list[tuple[str, Path, dict[str, Any] | None]] = [
+            (entry.name, entry.project_dir, entry.data)
+            for entry in inspection.project_configs
+        ]
+        project_bindings: dict[str, ProjectBinding | None] | None = {
+            entry.name: entry.binding for entry in inspection.project_configs
+        }
+        stems_by_scope: Mapping[str, set[str]] | None = inspection.memory_note_stems
+    else:
+        skills_doc = _load_toml_safe(aikito_dir / "skills.toml")
+        project_docs = []
+        projects_dir = aikito_dir / "projects"
+        if projects_dir.is_dir():
+            for proj_dir in sorted(projects_dir.iterdir()):
+                if not proj_dir.is_dir() or proj_dir.name.startswith("."):
+                    continue
+                agent_toml = proj_dir / "agent.toml"
+                doc = _load_toml_safe(agent_toml) if agent_toml.is_file() else None
+                project_docs.append((proj_dir.name, proj_dir, doc))
+        project_bindings = None
+        stems_by_scope = None
 
-    project_docs: list[tuple[str, Path, dict[str, Any] | None]] = []
-    projects_dir = aikito_dir / "projects"
-    if projects_dir.is_dir():
-        for proj_dir in sorted(projects_dir.iterdir()):
-            if not proj_dir.is_dir() or proj_dir.name.startswith("."):
-                continue
-            agent_toml = proj_dir / "agent.toml"
-            doc = _load_toml_safe(agent_toml) if agent_toml.is_file() else None
-            project_docs.append((proj_dir.name, proj_dir, doc))
+    global_skills = _load_skill_names(skills_doc)
 
     if agents is not None:
         findings.extend(_check_mcp_compatibility(aikito_dir, agents))
@@ -932,12 +964,22 @@ def collect_static_validation_findings(
         )
 
     findings.extend(
-        _check_scope_integrity(aikito_dir, home, global_skills, project_docs)
+        _check_scope_integrity(
+            aikito_dir,
+            home,
+            global_skills,
+            project_docs,
+            project_bindings=project_bindings,
+        )
     )
     findings.extend(_check_instruction_duplication(aikito_dir, project_docs))
     findings.extend(
         _check_instruction_references(
-            aikito_dir, skills_doc, global_skills, project_docs
+            aikito_dir,
+            skills_doc,
+            global_skills,
+            project_docs,
+            stems_by_scope=stems_by_scope,
         )
     )
 

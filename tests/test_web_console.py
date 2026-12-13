@@ -513,6 +513,85 @@ process.stdout.write(markdown(JSON.parse(process.argv[2]), JSON.parse(process.ar
             resource_access_script,
         )
 
+    def test_doctor_endpoint_includes_fail_and_warn_counts(self) -> None:
+        payload = self.get_json("/api/doctor")
+        self.assertIn("sections", payload)
+        self.assertIn("fail_count", payload)
+        self.assertIn("warn_count", payload)
+        self.assertIsInstance(payload["fail_count"], int)
+        self.assertIsInstance(payload["warn_count"], int)
+        expected_fails = sum(
+            1
+            for section in payload["sections"]
+            for finding in section["findings"]
+            if finding["status"] == "FAIL"
+        )
+        expected_warns = sum(
+            1
+            for section in payload["sections"]
+            for finding in section["findings"]
+            if finding["status"] == "WARN"
+        )
+        self.assertEqual(payload["fail_count"], expected_fails)
+        self.assertEqual(payload["warn_count"], expected_warns)
+
+    def test_overview_runs_project_summaries_and_remote_status_once(self) -> None:
+        from aikito.project import (
+            collect_project_summaries as real_collect_project_summaries,
+        )
+        from aikito.remote_service import (
+            get_workspace_remote_status as real_get_workspace_remote_status,
+        )
+
+        with (
+            mock.patch(
+                "aikito.workspace.inspection.collect_project_summaries",
+                wraps=real_collect_project_summaries,
+            ) as spy_projects,
+            mock.patch(
+                "aikito.remote_service.get_workspace_remote_status",
+                wraps=real_get_workspace_remote_status,
+            ) as spy_remote,
+        ):
+            overview = self.get_json("/api/overview")
+
+        self.assertEqual(overview["version"], "test")
+        self.assertEqual(spy_projects.call_count, 1)
+        self.assertEqual(spy_remote.call_count, 1)
+
+    def test_agents_endpoints_do_not_scan_projects_or_remote(self) -> None:
+        with (
+            mock.patch(
+                "aikito.workspace.inspection.collect_project_summaries"
+            ) as spy_projects,
+            mock.patch(
+                "aikito.remote_service.get_workspace_remote_status"
+            ) as spy_remote,
+        ):
+            agents = self.get_json("/api/agents")
+            self.assertIsInstance(agents, list)
+            if agents:
+                agent_name = agents[0]["agent_name"]
+                detail = self.get_json(f"/api/agents/{agent_name}")
+                self.assertEqual(detail["content"]["agent_name"], agent_name)
+
+        spy_projects.assert_not_called()
+        spy_remote.assert_not_called()
+
+    def test_app_js_syntax_and_overview_reuse(self) -> None:
+        app_js = ROOT / "src" / "aikito" / "web" / "app.js"
+        source = app_js.read_text(encoding="utf-8")
+        self.assertIn('kind === "projects" || kind === "agents"', source)
+        self.assertNotIn("const remotePromise = get(", source)
+        if shutil.which("node") is not None:
+            result = subprocess.run(
+                ["node", "--check", str(app_js)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
 
 class WebCommandParserTest(unittest.TestCase):
     def test_web_command_options(self) -> None:
