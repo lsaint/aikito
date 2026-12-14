@@ -138,7 +138,7 @@ not prove that Aikito owns it.
 
 | Situation | Default response | Reviewed next step |
 | --- | --- | --- |
-| Copied project skill changed locally | Block project sync and preserve the copy | Use `aikito diff project <name>`; keep the local edit in the canonical skill or explicitly run `aikito sync project <name> --force` to replace the copy. |
+| Copied project skill differs from canonical | If Git-tracked, skip with a warning and preserve the repository copy; if untracked, block project sync and preserve the copy | Run `git pull` to pick up committed updates, or use `aikito diff project <name>` and explicitly run `aikito sync project <name> --force` (or `--on-drift=...`) to reconcile. |
 | Selected project skill collides with Git-tracked team skill | Skip personal skill with a warning (INV-TR-21) and preserve team directory | The team-committed skill takes precedence without blocking project synchronization. |
 | Unmanaged project skill directory matches the canonical skill | Leave files unchanged and report that ownership is unproven | `aikito sync project <name> --force` can explicitly claim the matching copy. |
 | Unregistered global skill directory or foreign skill symlink | Preserve and ignore the entry | External tools continue to manage it. A same-name registered skill remains a conflict requiring manual resolution. |

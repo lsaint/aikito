@@ -416,6 +416,122 @@ class ProjectSyncOnDriftTests(unittest.TestCase):
                 "edited via pr\n",
             )
 
+    def test_git_tracked_unmanaged_copy_warns_without_blocking_and_supports_reconcile(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            home = root / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            workspace = root / "workspace"
+            workspace.mkdir(parents=True, exist_ok=True)
+            write_agents(workspace, "[agents]\n")
+            (workspace / "skills.toml").write_text("skills = []\n", encoding="utf-8")
+            (workspace / "global").mkdir(parents=True, exist_ok=True)
+            (workspace / "global" / "AGENTS.md").write_text(
+                "# Global\n", encoding="utf-8"
+            )
+            (workspace / "mcps").mkdir(parents=True, exist_ok=True)
+
+            skill_dir = workspace / "skills" / "alpha"
+            skill_dir.mkdir(parents=True, exist_ok=True)
+            (skill_dir / "SKILL.md").write_text("canonical v2\n", encoding="utf-8")
+
+            project_path = root / "demo"
+            project_path.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                ["git", "init", str(project_path)],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(project_path),
+                    "config",
+                    "user.email",
+                    "t@example.com",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(project_path), "config", "user.name", "Test"],
+                check=True,
+                capture_output=True,
+            )
+            tracked_skill = project_path / ".agents" / "skills" / "alpha" / "SKILL.md"
+            tracked_skill.parent.mkdir(parents=True, exist_ok=True)
+            tracked_skill.write_text("committed v1\n", encoding="utf-8")
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(project_path),
+                    "add",
+                    ".agents/skills/alpha/SKILL.md",
+                ],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(project_path), "commit", "-m", "add skill copy"],
+                check=True,
+                capture_output=True,
+            )
+
+            project_dir = workspace / "projects" / "demo"
+            project_dir.mkdir(parents=True, exist_ok=True)
+            (project_dir / "agent.toml").write_text(
+                f'path = "{project_path.as_posix()}"\nsync_mode = "copy"\nskills = ["alpha"]\n',
+                encoding="utf-8",
+            )
+
+            # Default sync succeeds with a warning and preserves the git-tracked file.
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err):
+                ok = sync_project(workspace, home, "demo")
+            self.assertTrue(ok, err.getvalue())
+            self.assertIn("[WARN]", out.getvalue())
+            self.assertEqual(
+                tracked_skill.read_text(encoding="utf-8"), "committed v1\n"
+            )
+
+            # Workspace-wide dry-run reports 0 conflicts and Safe to apply.
+            env = os.environ.copy()
+            env["HOME"] = str(home)
+            env["AIKITO_DIR"] = str(workspace)
+            dry_res = subprocess.run(
+                [sys.executable, "-m", "aikito", "sync", "--dry-run"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(dry_res.returncode, 0, dry_res.stdout + dry_res.stderr)
+            self.assertIn("Warnings:  1", dry_res.stdout)
+            self.assertIn("Conflicts: 0", dry_res.stdout)
+            self.assertIn("Safe to apply", dry_res.stdout)
+
+            # --on-drift=project still pulls the git-tracked copy into workspace canonical.
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                ok_pull = sync_project(workspace, home, "demo", on_drift="project")
+            self.assertTrue(ok_pull)
+            self.assertEqual(
+                (skill_dir / "SKILL.md").read_text(encoding="utf-8"),
+                "committed v1\n",
+            )
+
+            # Updating canonical and running --force overwrites the git-tracked copy.
+            (skill_dir / "SKILL.md").write_text("canonical v3\n", encoding="utf-8")
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                ok_force = sync_project(workspace, home, "demo", force=True)
+            self.assertTrue(ok_force)
+            self.assertEqual(
+                tracked_skill.read_text(encoding="utf-8"), "canonical v3\n"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

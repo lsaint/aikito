@@ -445,6 +445,27 @@ def plan_single_skill(
                         is_authorized=True,
                     )
                 if r_fp != b_fp and r_fp != c_fp:
+                    if not force and observed.is_git_tracked:
+                        return SkillOperation(
+                            action="SKIP",
+                            rule_id="INV-TR-09",
+                            target=target,
+                            reason=(
+                                f"Git-tracked copy of skill '{target.skill_name}' "
+                                "differs from canonical; skipping update"
+                            ),
+                            finding=(
+                                f"Git-tracked copy of skill '{target.skill_name}' differs from canonical; "
+                                f"skipping update. Run 'git pull' or 'aikito sync project {target.project_name} --force' to reconcile."
+                            ),
+                            requires_force=False,
+                            is_authorized=True,
+                            expected_representation="copy",
+                            desired_representation="copy",
+                            expected_fingerprint=r_fp,
+                            desired_fingerprint=c_fp,
+                            expected_revision=expected_revision,
+                        )
                     auth = force
                     return SkillOperation(
                         action="UPDATE" if auth else "CONFLICT",
@@ -516,6 +537,27 @@ def plan_single_skill(
                         desired_fingerprint=c_fp,
                         expected_revision=expected_revision,
                     )
+                if not force and observed.is_git_tracked:
+                    return SkillOperation(
+                        action="SKIP",
+                        rule_id="INV-TR-19",
+                        target=target,
+                        reason=(
+                            f"Git-tracked inactive copy of skill '{target.skill_name}' "
+                            "differs from canonical; skipping update"
+                        ),
+                        finding=(
+                            f"Git-tracked copy of skill '{target.skill_name}' differs from canonical; "
+                            f"skipping update. Run 'git pull' or 'aikito sync project {target.project_name} --force' to reconcile."
+                        ),
+                        requires_force=False,
+                        is_authorized=True,
+                        expected_representation="copy",
+                        desired_representation="copy",
+                        expected_fingerprint=r_fp,
+                        desired_fingerprint=c_fp,
+                        expected_revision=expected_revision,
+                    )
                 auth = force
                 return SkillOperation(
                     action="UPDATE" if auth else "CONFLICT",
@@ -564,6 +606,27 @@ def plan_single_skill(
                     target=target,
                     reason=f"Unmanaged skill directory '{target.skill_name}' matches canonical",
                     finding=None,
+                    requires_force=False,
+                    is_authorized=True,
+                    expected_representation="copy",
+                    desired_representation="copy",
+                    expected_fingerprint=r_fp,
+                    desired_fingerprint=c_fp,
+                    expected_revision=expected_revision,
+                )
+            if not force and observed.is_git_tracked:
+                return SkillOperation(
+                    action="SKIP",
+                    rule_id="INV-TR-12",
+                    target=target,
+                    reason=(
+                        f"Git-tracked copy of skill '{target.skill_name}' "
+                        "differs from canonical; skipping update"
+                    ),
+                    finding=(
+                        f"Git-tracked copy of skill '{target.skill_name}' differs from canonical; "
+                        f"skipping update. Run 'git pull' or 'aikito sync project {target.project_name} --force' to reconcile."
+                    ),
                     requires_force=False,
                     is_authorized=True,
                     expected_representation="copy",

@@ -9,6 +9,7 @@ from aikito.skill_plan import (
     DesiredSkill,
     ObservedSkill,
     SkillTarget,
+    build_skill_plan,
     plan_single_skill,
 )
 from aikito.skill_state import SkillStateRecord
@@ -408,3 +409,55 @@ class SkillPlanTransitionTests(TestCase):
         self.assertEqual(op.rule_id, "INV-TR-05")
         self.assertEqual(op.action, "CONFLICT")
         self.assertFalse(op.is_authorized)
+
+    def test_git_tracked_copy_mode_differs_skips_with_warning_and_force_overrides(
+        self,
+    ) -> None:
+        desired_copy = DesiredSkill(
+            "foo", "copy", self.canon, canonical_fingerprint="v1:c2"
+        )
+        cases = [
+            (
+                "INV-TR-09",
+                "overwrite_drift",
+                SkillStateRecord("foo", "copy", "active", "v1:b1", "write", True),
+            ),
+            ("INV-TR-12", "overwrite_unmanaged", None),
+            (
+                "INV-TR-19",
+                "overwrite_unmanaged",
+                SkillStateRecord("foo", "copy", "inactive", "v1:b1", "write", False),
+            ),
+        ]
+        for expected_rule, expected_force_type, state in cases:
+            with self.subTest(rule=expected_rule):
+                obs = ObservedSkill(
+                    target=self.target,
+                    entry_type="dir",
+                    runtime_fingerprint="v1:repo-version",
+                    canonical_fingerprint="v1:c2",
+                    state_record=state,
+                    is_git_tracked=True,
+                )
+                op_skip = plan_single_skill(self.target, desired_copy, obs, force=False)
+                self.assertEqual(op_skip.rule_id, expected_rule)
+                self.assertEqual(op_skip.action, "SKIP")
+                self.assertTrue(op_skip.is_authorized)
+                self.assertFalse(op_skip.requires_force)
+                self.assertIsNotNone(op_skip.finding)
+
+                plan = build_skill_plan(self.ws, "demo", [op_skip])
+                self.assertTrue(plan.can_apply)
+                self.assertFalse(plan.has_conflicts)
+                self.assertEqual(plan.authorizations, ())
+                obs_plan = plan.observe()
+                self.assertTrue(obs_plan.can_apply)
+                self.assertEqual(len(obs_plan.findings), 1)
+                self.assertEqual(obs_plan.findings[0].status, "WARN")
+
+                op_force = plan_single_skill(self.target, desired_copy, obs, force=True)
+                self.assertEqual(op_force.rule_id, expected_rule)
+                self.assertEqual(op_force.action, "UPDATE")
+                self.assertTrue(op_force.is_authorized)
+                self.assertTrue(op_force.requires_force)
+                self.assertEqual(op_force.force_type, expected_force_type)

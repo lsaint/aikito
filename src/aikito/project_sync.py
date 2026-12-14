@@ -589,11 +589,11 @@ def _resolve_on_drift_policy(
 
 
 def _collect_drifted_skill_ops(batch: ProjectSyncBatch) -> list[SkillOperation]:
-    """Return blocking copied-skill drift operations in deterministic order."""
+    """Return copied-skill drift operations in deterministic order."""
     return [
         op
         for op in batch.skill_plan.operations
-        if op.action == "CONFLICT" and op.rule_id in COPIED_SKILL_DRIFT_RULES
+        if op.action in ("CONFLICT", "SKIP") and op.rule_id in COPIED_SKILL_DRIFT_RULES
     ]
 
 
@@ -608,7 +608,7 @@ def _has_non_drift_blockers(batch: ProjectSyncBatch) -> bool:
     for op in batch.skill_plan.operations:
         if op.action == "CONFLICT" and op.rule_id not in COPIED_SKILL_DRIFT_RULES:
             return True
-        if op.finding and op.action != "CONFLICT":
+        if op.finding and op.action not in ("CONFLICT", "SKIP"):
             return True
     return False
 
@@ -917,7 +917,7 @@ def _sync_project(
         force=use_force_all,
     )
 
-    if not batch.can_apply and policy in ("project", "detach", "ask"):
+    if policy in ("project", "detach", "ask"):
         drift_ops = _collect_drifted_skill_ops(batch)
         if drift_ops and not _has_non_drift_blockers(batch):
             grouped_ops = _group_drift_ops_by_skill(drift_ops)
@@ -1138,6 +1138,8 @@ def _render_batch_ops(
                 print(f"[INFO] {op.reason}")
         elif op.action == "DEACTIVATE_STATE":
             print(f"[INFO] Preserving project-owned skill: {target}")
+        elif op.action == "SKIP":
+            print(f"[WARN] {op.finding or op.reason}")
         elif op.action == "NOOP":
             if op.rule_id in ("INV-TR-15", "INV-TR-17"):
                 print(f"[INFO] Preserving project-owned skill: {target}")
