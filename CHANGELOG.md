@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.67.2] - 2026-12-14
+
+### Added
+
+- Added a PEP 561 `py.typed` marker to the `aikito` package and public Python API contract tests.
+
+### Changed
+
+- Warned and skipped instead of blocking sync when Git-tracked copied project skills drift from the workspace (explicit reconciliation remains available via `--force` or `--on-drift=*`).
+- Gated `Project.prepare()` symlink-capability checks on whether the planned sync batch actually creates symlinks, and aligned Python API documentation (`WorkspaceOperationView` and invariants).
+
 ## [1.67.1] - 2026-12-13
 
 ### Changed
