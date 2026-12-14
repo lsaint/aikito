@@ -15,14 +15,14 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from .agents import AgentRegistryError, load_agent_definitions
 from .compat import can_symlink, safe_relative_path
 from .conflict import collect_resource_conflicts
-from .agents import AgentRegistryError, load_agent_definitions
 from .project_config import (
     append_candidate_path_to_config,
+    project_sync_trigger,
     resolve_project_binding,
     resolve_project_path,
-    project_sync_trigger,
 )
 from .project_sync import apply_project_sync_batch, build_project_sync_batch
 from .workspace.paths import resolve_workspace
@@ -190,11 +190,6 @@ class Project:
             raise UnsupportedProjectAgentError(
                 f"Unsupported Aikito project agent: {agent}; agent is not configured"
             )
-        if not can_symlink():
-            raise ProjectPrepareConflictError(
-                self.name,
-                ("Symbolic link support is required to prepare project resources",),
-            )
 
         if path is None:
             project_path = self.resolve_path()
@@ -227,6 +222,12 @@ class Project:
                 self.name, tuple(errors or ["Project preparation conflict detected"])
             )
 
+        if _batch_requires_symlink(batch) and not can_symlink():
+            raise ProjectPrepareConflictError(
+                self.name,
+                ("Symbolic link support is required to prepare project resources",),
+            )
+
         result = apply_project_sync_batch(
             batch, dict(self._config), self._home, dry_run=False
         )
@@ -241,6 +242,22 @@ class Project:
             cwd=project_path,
             env_overrides=MappingProxyType({}),
         )
+
+
+def _batch_requires_symlink(batch: Any) -> bool:
+    """Return True when applying a project sync batch requires creating a symlink."""
+    if any(
+        op.action in ("CREATE", "UPDATE") and op.desired_representation == "link"
+        for op in batch.skill_plan.operations
+    ):
+        return True
+    if batch.instruction_plan is not None and any(
+        op.action == "CREATE" for op in batch.instruction_plan.operations
+    ):
+        return True
+    return batch.memory_plan is not None and any(
+        op.action == "CREATE" for op in batch.memory_plan.operations
+    )
 
 
 def _resolve_supplied_project_path(path: Path | str, home: Path) -> Path:

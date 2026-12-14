@@ -10,6 +10,7 @@ from aikito import (
     PreparedProject,
     Workspace,
     WorkspaceInspectionResult,
+    WorkspaceOperationView,
     WorkspaceSyncPreview,
     WorkspaceFinding,
     WorkspaceProjectView,
@@ -81,7 +82,7 @@ global skills, MCP servers, or subagents.
 **Raises**
 
 - [`UnsupportedProjectAgentError`](#unsupportedprojectagenterror) – `agent` is not configured in `agents/<name>.toml`.
-- [`ProjectPrepareConflictError`](#projectprepareconflicterror) – managed resources cannot be synchronised safely, or symlink support is unavailable.
+- [`ProjectPrepareConflictError`](#projectprepareconflicterror) – managed resources cannot be synchronised safely, or symlink support is unavailable when planned operations require creating symlinks.
 - [`NoAvailableProjectPathError`](#noavailableprojectpatherror) – no configured path exists on this host (when `path` is omitted), or the explicit `path` does not exist.
 - [`AmbiguousProjectPathError`](#ambiguousprojectpatherror) – multiple paths are active and no explicit `path` was supplied.
 - [`InvalidProjectConfigError`](#invalidprojectconfigerror) – `path` is empty, not a string/Path, or exists but is not a directory.
@@ -157,7 +158,8 @@ subprocess environment when launching the Agent.
 
 ## Exceptions
 
-All exceptions inherit from `ProjectError → RuntimeError`.
+Project API exceptions inherit from `ProjectError → RuntimeError`; workspace API
+exceptions inherit from `WorkspaceError → RuntimeError`.
 
 ### `ProjectError`
 
@@ -358,6 +360,23 @@ Frozen dataclass exposing:
 - **`subagents`** `tuple[str, ...]` — Canonical subagent names.
 - **`ready_for_sync`** `bool` — True if no blocking errors prevent synchronization.
 
+### `WorkspaceOperationView`
+
+Frozen dataclass exposing a structured, sanitized projection of one planned
+workspace operation:
+
+- **`resource_type`** `str` — Resource category (`"global_skill"`, `"bundled_skill"`, `"instruction"`, `"subagent"`, `"mcp"`, `"project"`).
+- **`resource_name`** `str` — Logical resource identifier.
+- **`effect`** `str` — Planned lifecycle effect (`"create"`, `"update"`, `"remove"`, `"state_only"`, `"noop"`, `"skip"`, `"none"`).
+- **`scope`** `str` — Operation scope (e.g. `"global"`, `"project"`).
+- **`agent`** `str` — Agent identifier when agent-scoped.
+- **`project`** `str` — Project name when project-scoped.
+- **`target`** `str` — Target path or destination representation.
+- **`source`** `str` — Canonical source path representation.
+- **`reason`** `str` — Human-readable explanation for the planned effect.
+- **`domain_action`** `str` — Underlying domain action code (e.g. `"CREATE"`, `"UPDATE"`, `"UNLINK"`).
+- **`authorized`** `bool` — True if the operation is authorized to proceed without conflict.
+
 ### `WorkspaceSyncPreview`
 
 Frozen dataclass exposing:
@@ -372,7 +391,8 @@ Frozen dataclass exposing:
 - **`can_apply`** `bool` — True if safe to apply.
 - **`will_mutate`** `bool` — True if changes > 0.
 - **`findings`** `tuple[WorkspaceFinding, ...]` — Issues found during planning.
-- **`operations`** `tuple[str, ...]` — Sanitized operation descriptions.
+- **`operations`** `tuple[str, ...]` — Legacy human-readable operation summaries (prefer `operation_views` for programmatic inspection).
+- **`operation_views`** `tuple[WorkspaceOperationView, ...]` — Structured, frozen projections of each planned operation.
 
 ---
 
