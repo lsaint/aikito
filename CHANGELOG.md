@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.0] - 2026-12-15
+
+### Added
+
+- Added stdio MCP server loading and sync across MCP adapters (supporting `transport = "stdio"` or inferred from `command`, along with `command`, `args`, and `env` validation and environment variable expansion/formatting).
+
 ## [1.67.2] - 2026-12-14
 
 ### Added
