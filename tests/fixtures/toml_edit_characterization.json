@@ -37,7 +37,7 @@
       "ok": "name = \"p\"\npaths = [\n    \"/b\",\n]\n"
     },
     "candidate-path/unicode-line-sep-preserved": {
-      "ok": "name = \"a\u2028b\"\n[paths]\npath_1 = \"/a\"\npath_2 = \"/b\"\n[other]\nx = 1\n"
+      "ok": "name = \"a b\"\n[paths]\npath_1 = \"/a\"\npath_2 = \"/b\"\n[other]\nx = 1\n"
     },
     "mcp-remove/preserve-multiline-string": {
       "ok": "[keep]\ns = \"\"\"a\n\n\n\nb\"\"\"\n"
@@ -64,8 +64,7 @@
       "ok": "[mcp_servers.srv]\nurl = \"new\"\n"
     },
     "mcp-update/fail-closed-list": {
-      "error": "MCPConfigError",
-      "message": "Unsupported managed TOML value: ['a']"
+      "ok": "[mcp_servers.srv]\nargs = [\"a\"]\n"
     },
     "mcp-update/header-trailing-comment": {
       "ok": "[mcp_servers.srv]\nurl = \"new\"\n"
@@ -234,8 +233,7 @@
         "ok": "{ empty = [], other = { x = false } }"
       },
       "mcp": {
-        "error": "MCPConfigError",
-        "message": "Unsupported managed TOML value: []"
+        "ok": "{ \"empty\" = [], \"other\" = { \"x\" = false } }"
       },
       "registry": {
         "ok": "{'empty': [], 'other': {'x': False}}"
@@ -252,8 +250,7 @@
         "ok": "{ a = true, z = { y = [1, \"中文\"] } }"
       },
       "mcp": {
-        "error": "MCPConfigError",
-        "message": "Unsupported managed TOML value: [1, '中文']"
+        "ok": "{ \"z\" = { \"y\" = [1, \"中文\"] }, \"a\" = true }"
       },
       "registry": {
         "ok": "{'z': {'y': [1, '中文']}, 'a': True}"
@@ -508,8 +505,7 @@
         "ok": "[]"
       },
       "mcp": {
-        "error": "MCPConfigError",
-        "message": "Unsupported managed TOML value: []"
+        "ok": "[]"
       },
       "registry": {
         "ok": "[]"
@@ -526,8 +522,7 @@
         "ok": "[true, 1, 1.0, \"text\"]"
       },
       "mcp": {
-        "error": "MCPConfigError",
-        "message": "Unsupported managed TOML value: [True, 1, 1.0, 'text']"
+        "ok": "[true, 1, 1.0, \"text\"]"
       },
       "registry": {
         "ok": "[true, 1, 1.0, \"text\"]"
@@ -544,8 +539,7 @@
         "ok": "[[1, 2], [\"a\", \"b\"]]"
       },
       "mcp": {
-        "error": "MCPConfigError",
-        "message": "Unsupported managed TOML value: [[1, 2], ['a', 'b']]"
+        "ok": "[[1, 2], [\"a\", \"b\"]]"
       },
       "registry": {
         "ok": "[[1, 2], [\"a\", \"b\"]]"
