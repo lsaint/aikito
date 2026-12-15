@@ -333,3 +333,142 @@ def test_authentication_takes_precedence_over_headers_for_all_adapters(monkeypat
         assert missing == ""
         assert "Authorization" in desired["headers"]
         assert "X-Custom" not in desired["headers"]
+
+
+@pytest.mark.parametrize(
+    "fmt,expected",
+    [
+        (
+            "agy_json",
+            {
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "secret-val"},
+            },
+        ),
+        (
+            "claude_json",
+            {
+                "type": "stdio",
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "${TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "copilot_json",
+            {
+                "type": "local",
+                "tools": ["*"],
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "${TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "toml",
+            {
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "${TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "grok_toml",
+            {
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "${TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "jsonc",
+            {
+                "type": "local",
+                "command": ["ssh", "mini", "peekaboo"],
+                "enabled": True,
+                "timeout": 30000,
+                "environment": {"API_KEY": "{env:TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "pi_json",
+            {
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "${TEST_STDIO_KEY}"},
+            },
+        ),
+        (
+            "dsh_cordis",
+            {
+                "serverName": "mini-desktop",
+                "transport": "stdio",
+                "command": "ssh",
+                "args": ["mini", "peekaboo"],
+                "env": {"API_KEY": "!!js process.env.TEST_STDIO_KEY"},
+            },
+        ),
+    ],
+)
+def test_stdio_adapter_formats_and_round_trip(monkeypatch, fmt, expected):
+    from aikito.mcp.adapters import _build_stdio_desired
+
+    monkeypatch.setenv("TEST_STDIO_KEY", "secret-val")
+    desired, _, missing = _build_stdio_desired(
+        fmt,
+        "ssh",
+        ["mini", "peekaboo"],
+        {"API_KEY": "${TEST_STDIO_KEY}"},
+        {},
+        server_name="mini-desktop",
+    )
+    assert missing == ""
+    assert desired == expected
+    adapter = get_mcp_adapter(fmt)
+    text = adapter.update_entry("", "mini-desktop", desired)
+    assert adapter.read_entry(text, "mini-desktop") == desired
+
+
+def test_stdio_mcp_sync_and_validation(tmp_path):
+    import json
+    from aikito.mcp import sync_mcp_configs
+
+    home = tmp_path / "home"
+    ws = tmp_path / "ws"
+    (home / ".gemini/config").mkdir(parents=True)
+    write_agents(
+        ws,
+        """[agents.agy]
+[agents.agy.detect]
+commands = ["agy"]
+paths = [".gemini/config"]
+[agents.agy.mcp]
+config_path = ".gemini/config/mcp_config.json"
+config_format = "agy_json"
+""",
+    )
+    (ws / "mcps").mkdir()
+    (ws / "mcps/mini-desktop.toml").write_text(
+        'command = "ssh"\nargs = ["mini", "/opt/homebrew/bin/peekaboo", "mcp", "serve"]\nagents = ["agy"]\n'
+    )
+
+    specs = load_agent_specs(ws, home)
+    assert len(specs) == 1
+    assert specs[0].desired == {
+        "command": "ssh",
+        "args": ["mini", "/opt/homebrew/bin/peekaboo", "mcp", "serve"],
+    }
+
+    sync_mcp_configs(aikito_dir=ws, home=home)
+    rendered = json.loads((home / ".gemini/config/mcp_config.json").read_text())
+    assert rendered["mcpServers"]["mini-desktop"] == {
+        "command": "ssh",
+        "args": ["mini", "/opt/homebrew/bin/peekaboo", "mcp", "serve"],
+    }
+
+    (ws / "mcps/bad.toml").write_text(
+        'transport = "stdio"\ncommand = "ssh"\nurl = "https://example.com"\nagents = ["agy"]\n'
+    )
+    with pytest.raises(MCPConfigError, match="cannot specify 'url'"):
+        load_agent_specs(ws, home)

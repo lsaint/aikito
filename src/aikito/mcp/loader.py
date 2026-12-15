@@ -11,7 +11,7 @@ from ..agents import (
     is_agent_installed,
     load_agent_definitions,
 )
-from .adapters import _build_desired
+from .adapters import _build_desired, _build_stdio_desired
 from .model import (
     DEFAULT_AGENTS_CONFIG,
     DEFAULT_MCPS_DIR,
@@ -33,6 +33,38 @@ def _target_name(name_style: str, server_name: str) -> str:
     if name_style == "underscore":
         return server_name.replace("-", "_")
     return server_name
+
+
+def _parse_stdio_server(
+    server_name: str, server: dict[str, Any]
+) -> tuple[str, list[str], dict[str, str]]:
+    """Validate and extract command, args, and env for a stdio MCP server."""
+    if server.get("url") is not None:
+        raise MCPConfigError(
+            f"Server '{server_name}' with stdio transport cannot specify 'url'"
+        )
+    if server.get("headers") is not None:
+        raise MCPConfigError(
+            f"Server '{server_name}' with stdio transport cannot specify 'headers'"
+        )
+    if server.get("authentication") is not None:
+        raise MCPConfigError(
+            f"Server '{server_name}' with stdio transport cannot specify 'authentication'"
+        )
+    command = server.get("command")
+    if not isinstance(command, str) or not command.strip():
+        raise MCPConfigError(f"Server '{server_name}' requires a non-empty command")
+    args = server.get("args", [])
+    if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+        raise MCPConfigError(f"Server '{server_name}' args must be a list of strings")
+    env = server.get("env", {})
+    if not isinstance(env, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in env.items()
+    ):
+        raise MCPConfigError(
+            f"Server '{server_name}' env must be a string-to-string table"
+        )
+    return command, list(args), dict(env)
 
 
 def _render_command(template: tuple[str, ...], target: str) -> tuple[str, ...]:
@@ -105,12 +137,14 @@ def load_agent_specs(
     for server_name, server in servers.items():
         if not isinstance(server, dict):
             raise MCPConfigError(f"Server '{server_name}' must be a table")
-        if server.get("transport") != "remote":
-            raise MCPConfigError(f"Server '{server_name}' must use remote transport")
-        url = server.get("url")
+        transport = server.get("transport")
+        if transport is None and isinstance(server.get("command"), str):
+            transport = "stdio"
+        if transport not in ("remote", "stdio"):
+            raise MCPConfigError(
+                f"Server '{server_name}' must use remote or stdio transport"
+            )
         agents = server.get("agents")
-        if not isinstance(url, str) or not url:
-            raise MCPConfigError(f"Server '{server_name}' requires a URL")
         if not isinstance(agents, list) or not all(
             isinstance(agent, str) for agent in agents
         ):
@@ -118,18 +152,31 @@ def load_agent_specs(
         overrides = server.get("overrides", {})
         if not isinstance(overrides, dict):
             raise MCPConfigError(f"Server '{server_name}' overrides must be a table")
-        authentication = _load_basic_token_auth(server_name, server)
-        headers = server.get("headers")
-        if headers is not None and (
-            not isinstance(headers, dict)
-            or not all(
-                isinstance(key, str) and isinstance(value, str)
-                for key, value in headers.items()
-            )
-        ):
-            raise MCPConfigError(
-                f"Server '{server_name}' headers must be a string-to-string table"
-            )
+
+        url = ""
+        authentication = None
+        headers = None
+        command = ""
+        args: list[str] = []
+        env: dict[str, str] = {}
+        if transport == "remote":
+            url = server.get("url")
+            if not isinstance(url, str) or not url:
+                raise MCPConfigError(f"Server '{server_name}' requires a URL")
+            authentication = _load_basic_token_auth(server_name, server)
+            headers = server.get("headers")
+            if headers is not None and (
+                not isinstance(headers, dict)
+                or not all(
+                    isinstance(key, str) and isinstance(value, str)
+                    for key, value in headers.items()
+                )
+            ):
+                raise MCPConfigError(
+                    f"Server '{server_name}' headers must be a string-to-string table"
+                )
+        else:
+            command, args, env = _parse_stdio_server(server_name, server)
 
         for agent in agents:
             definition = registry.get(agent)
@@ -172,14 +219,24 @@ def load_agent_specs(
             name_style = capability.name_style
             default_target = _target_name(name_style, server_name)
             target_name = str(override.get("name", default_target))
-            desired, contains_secret, missing_credential_env = _build_desired(
-                capability.adapter,
-                url,
-                override,
-                authentication,
-                headers,
-                server_name=target_name,
-            )
+            if transport == "stdio":
+                desired, contains_secret, missing_credential_env = _build_stdio_desired(
+                    capability.adapter,
+                    command,
+                    args,
+                    env,
+                    override,
+                    server_name=target_name,
+                )
+            else:
+                desired, contains_secret, missing_credential_env = _build_desired(
+                    capability.adapter,
+                    url,
+                    override,
+                    authentication,
+                    headers,
+                    server_name=target_name,
+                )
             specs.append(
                 AgentSpec(
                     agent=agent,

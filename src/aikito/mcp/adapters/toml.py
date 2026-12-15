@@ -37,6 +37,9 @@ def render_managed_value(value: Any) -> str:
         return str(value).lower()
     if isinstance(value, (int, float)):
         return str(value)
+    if isinstance(value, list):
+        items = ", ".join(render_managed_value(item) for item in value)
+        return f"[{items}]"
     if isinstance(value, dict):
         entries = ", ".join(
             f"{json.dumps(str(key))} = {render_managed_value(item)}"

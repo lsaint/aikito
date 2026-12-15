@@ -117,6 +117,7 @@ __all__ = [
     "update_dsh_cordis_server",
     # dispatch & helpers
     "_build_desired",
+    "_build_stdio_desired",
     "_entry_matches_desired",
     "_fingerprint",
     "_read_entry",
@@ -494,6 +495,116 @@ def _build_desired(
     return get_mcp_adapter(config_format).build_desired(
         url, override, authentication, headers, server_name
     )
+
+
+def _resolve_stdio_env(
+    env: dict[str, str],
+    *,
+    expand: bool = False,
+    formatter: str | None = None,
+) -> tuple[dict[str, str], bool, str]:
+    if not env:
+        return {}, False, ""
+    if expand:
+        resolved: dict[str, str] = {}
+        has_secret = False
+        missing_env = ""
+        for k, v in env.items():
+            expanded, has_ref, missing = expand_env_references(v)
+            if has_ref:
+                has_secret = True
+                if missing:
+                    missing_env = missing
+                else:
+                    resolved[k] = expanded
+            else:
+                resolved[k] = v
+        if missing_env:
+            return {}, True, missing_env
+        return resolved, has_secret, ""
+    if formatter is not None:
+        return (
+            {k: format_env_references(v, formatter) for k, v in env.items()},
+            False,
+            "",
+        )
+    return dict(env), False, ""
+
+
+def _build_stdio_desired(
+    config_format: str,
+    command: str,
+    args: list[str],
+    env: dict[str, str],
+    override: dict[str, Any],
+    *,
+    server_name: str = "",
+) -> tuple[dict[str, Any], bool, str]:
+    """Build native stdio MCP server payload for the target adapter."""
+    # Ensure the adapter exists and fails closed for unknown formats.
+    get_mcp_adapter(config_format)
+
+    arg_list = list(args)
+    if config_format == "jsonc":
+        desired: dict[str, Any] = {
+            "type": "local",
+            "command": [command, *arg_list],
+            "enabled": True,
+            "timeout": override.get("timeout", 30000),
+        }
+        resolved_env, has_secret, missing_env = _resolve_stdio_env(
+            env, formatter="{{env:{var}}}"
+        )
+        if resolved_env:
+            desired["environment"] = resolved_env
+        return desired, has_secret, missing_env
+
+    if config_format == "dsh_cordis":
+        desired = {
+            "serverName": str(override.get("name", server_name)),
+            "transport": "stdio",
+            "command": command,
+            "args": arg_list,
+        }
+        if env:
+            desired["env"] = {
+                k: (
+                    f"!!js process.env.{ref}"
+                    if (ref := _environment_reference(v))
+                    else v
+                )
+                for k, v in env.items()
+            }
+        if "timeout" in override:
+            desired["toolCallTimeoutMs"] = override["timeout"]
+        return desired, False, ""
+
+    extra_by_format: dict[str, dict[str, Any]] = {
+        "claude_json": {"type": "stdio"},
+        "copilot_json": {"type": "local", "tools": ["*"]},
+    }
+    desired = {
+        **extra_by_format.get(config_format, {}),
+        "command": command,
+        "args": arg_list,
+    }
+    if config_format == "pi_json":
+        for key in ("exposure", "timeout"):
+            if key in override:
+                desired[key] = override[key]
+
+    expand = config_format == "agy_json"
+    formatter = (
+        "${{{var}}}"
+        if config_format in ("claude_json", "copilot_json", "pi_json", "grok_toml")
+        else None
+    )
+    resolved_env, has_secret, missing_env = _resolve_stdio_env(
+        env, expand=expand, formatter=formatter
+    )
+    if resolved_env:
+        desired["env"] = resolved_env
+    return desired, has_secret, missing_env
 
 
 def read_entry(spec: AgentSpec, text: str) -> dict[str, Any] | None:
