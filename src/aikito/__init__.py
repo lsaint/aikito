@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     )
 
 # Kept as a literal string so Hatchling reads the package version directly.
-__version__ = "1.68.0"
+__version__ = "1.68.1"
 
 _EXPORTS: dict[str, tuple[str, str]] = {
     "AmbiguousProjectPathError": (".project_runtime", "AmbiguousProjectPathError"),

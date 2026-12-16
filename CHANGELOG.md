@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.1] - 2026-12-16
+
+### Fixed
+
+- Skipped false-positive unsupported local MCP server warnings in `aikito adopt` when a stdio or overridden server is already managed by the workspace or is a built-in agent server.
+
 ## [1.68.0] - 2026-12-15
 
 ### Added
@@ -1359,7 +1365,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   scanning, integrity checks, and automated tests.
 - Added installation and operational documentation for macOS, Linux, and WSL2.
 
-[Unreleased]: https://github.com/lsaint/aikito/compare/v1.67.0...HEAD
+[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.1...HEAD
+[1.68.1]: https://github.com/lsaint/aikito/compare/v1.68.0...v1.68.1
+[1.68.0]: https://github.com/lsaint/aikito/compare/v1.67.2...v1.68.0
+[1.67.2]: https://github.com/lsaint/aikito/compare/v1.67.1...v1.67.2
+[1.67.1]: https://github.com/lsaint/aikito/compare/v1.67.0...v1.67.1
 [1.67.0]: https://github.com/lsaint/aikito/compare/v1.66.0...v1.67.0
 [1.66.0]: https://github.com/lsaint/aikito/compare/v1.65.1...v1.66.0
 [1.65.1]: https://github.com/lsaint/aikito/compare/v1.65.0...v1.65.1
