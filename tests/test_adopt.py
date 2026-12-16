@@ -900,6 +900,70 @@ config_format = "claude_json"
             },
         )
 
+    def test_adopt_skips_warning_for_workspace_managed_stdio_mcp(self) -> None:
+        write_agents(self.target_path, load_agents_template())
+
+        mcps_dir = self.target_path / "mcps"
+        mcps_dir.mkdir(parents=True, exist_ok=True)
+        (mcps_dir / "mini-desktop.toml").write_text(
+            'command = "ssh"\n'
+            'args = ["mini", "peekaboo", "mcp", "serve"]\n'
+            'agents = ["agy", "pi"]\n'
+            "\n"
+            "[overrides.pi]\n"
+            'name = "mini_desktop_alias"\n',
+            encoding="utf-8",
+        )
+
+        agy_cfg = self.fake_home / ".gemini" / "config" / "mcp_config.json"
+        agy_cfg.parent.mkdir(parents=True, exist_ok=True)
+        agy_cfg.write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "mini-desktop": {
+                            "command": "ssh",
+                            "args": ["mini", "peekaboo", "mcp", "serve"],
+                        },
+                        "unmanaged-local": {
+                            "command": "npx",
+                            "args": ["-y", "example-mcp"],
+                        },
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        pi_cfg = self.fake_home / ".pi" / "agent" / "mcp.json"
+        pi_cfg.parent.mkdir(parents=True, exist_ok=True)
+        pi_cfg.write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "mini_desktop_alias": {
+                            "command": "ssh",
+                            "args": ["mini", "peekaboo", "mcp", "serve"],
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        stderr_buf = io.StringIO()
+        with redirect_stderr(stderr_buf):
+            plan = build_adopt_plan(self.target_path, self.fake_home)
+
+        stderr_output = stderr_buf.getvalue()
+        self.assertEqual(plan.mcp_servers, [])
+        self.assertNotIn("mini-desktop", stderr_output)
+        self.assertNotIn("mini_desktop_alias", stderr_output)
+        self.assertIn(
+            "[WARN] Skipping unsupported local Antigravity CLI MCP server 'unmanaged-local'",
+            stderr_output,
+        )
+
     def test_adopt_pi_oauth_secret_references_round_trip(self) -> None:
         write_agents(self.target_path, load_agents_template())
         cases = [

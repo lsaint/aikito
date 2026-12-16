@@ -671,17 +671,44 @@ def scan_mcp_servers(
     }
 
     existing_mcps: set[str] = set()
+    existing_override_targets: set[tuple[str, str]] = set()
+
+    def _record_override_targets(server_doc: Mapping[str, Any]) -> None:
+        overrides = server_doc.get("overrides")
+        if not isinstance(overrides, dict):
+            return
+        for ag_name, ag_override in overrides.items():
+            if not isinstance(ag_name, str) or not isinstance(ag_override, dict):
+                continue
+            target = ag_override.get("name")
+            if isinstance(target, str) and target:
+                existing_override_targets.add((ag_name, target))
+
     mcps_dir = aikito_dir / "mcps"
     if mcps_dir.is_dir():
         for p in mcps_dir.glob("*.toml"):
             if p.is_file():
                 existing_mcps.add(p.stem)
+                try:
+                    doc = tomllib.loads(p.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                if "servers" in doc and isinstance(doc["servers"], dict):
+                    for s_name, s_val in doc["servers"].items():
+                        existing_mcps.add(s_name)
+                        if isinstance(s_val, dict):
+                            _record_override_targets(s_val)
+                else:
+                    _record_override_targets(doc)
     mcps_toml = aikito_dir / "mcps.toml"
     if mcps_toml.is_file():
         try:
             doc = tomllib.loads(mcps_toml.read_text(encoding="utf-8"))
             if "servers" in doc and isinstance(doc["servers"], dict):
-                existing_mcps.update(doc["servers"].keys())
+                for s_name, s_val in doc["servers"].items():
+                    existing_mcps.add(s_name)
+                    if isinstance(s_val, dict):
+                        _record_override_targets(s_val)
         except Exception:
             pass
 
@@ -826,6 +853,14 @@ def scan_mcp_servers(
         for name, entry in _read_source(agent, path, adapter).items():
             converted = adapter.import_entry(_sanitize(name, entry))
             if converted is None:
+                # Skip warning when the local/stdio server is already managed by the
+                # workspace or is a built-in server for this agent.
+                if (
+                    _resolve_canonical_name(name, agent) in existing_mcps
+                    or (agent, name) in existing_override_targets
+                    or name in agent_builtin_mcps.get(agent, set())
+                ):
+                    continue
                 display = agent_definitions[agent].display_name
                 print(
                     f"[WARN] Skipping unsupported local {display} MCP server '{name}'",
