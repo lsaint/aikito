@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.2] - 2026-12-25
+
+### Changed
+
+- Updated documentation site links to `https://aikito.notsonan.com/` and Aikito Cloud remote sync links to `https://aikito-cloud.notsonan.com`.
+
 ## [1.68.1] - 2026-12-16
 
 ### Fixed
@@ -1365,7 +1371,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   scanning, integrity checks, and automated tests.
 - Added installation and operational documentation for macOS, Linux, and WSL2.
 
-[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.1...HEAD
+[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.2...HEAD
+[1.68.2]: https://github.com/lsaint/aikito/compare/v1.68.1...v1.68.2
 [1.68.1]: https://github.com/lsaint/aikito/compare/v1.68.0...v1.68.1
 [1.68.0]: https://github.com/lsaint/aikito/compare/v1.67.2...v1.68.0
 [1.67.2]: https://github.com/lsaint/aikito/compare/v1.67.1...v1.67.2
