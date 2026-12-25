@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <a href="https://lsaint.github.io/aikito/">项目主页</a> · <a href="https://lsaint.github.io/aikito/guide/">详细文档（英文）</a>
+  <a href="README.md">English</a> · <a href="https://aikito.notsonan.com/">项目主页</a> · <a href="https://aikito.notsonan.com/guide/">详细文档（英文）</a>
 </p>
 
 Aikito 为你提供一个统一的地方，治理 Coding Agent 所共享的上下文。
@@ -135,7 +135,7 @@ Aikito 遵循 Local-first 原则与透明设计：
 
 ## 文档导航
 
-访问完整的[文档网站](https://lsaint.github.io/aikito/guide/)（英文），或查阅：
+访问完整的[文档网站](https://aikito.notsonan.com/guide/)（英文），或查阅：
 
 - [入门教程](docs/guide.md)：从安装到接管并同步现有 Agent 配置。
 - [工作区与架构](docs/architecture.md)：目录结构、作用域划分与软链模型。

@@ -57,7 +57,7 @@ aikito init workspace ~/aikito
 从账号页复制连接命令，在交互式终端中运行：
 
 ```bash
-aikito remote bind https://aikito.notsonan.com
+aikito remote bind https://aikito-cloud.notsonan.com
 ```
 
 1. 如果浏览器没有自动打开，打开终端打印的链接。
@@ -116,7 +116,7 @@ aikito remote stop
 
 ```bash
 aikito init workspace ~/aikito
-aikito remote bind https://aikito.notsonan.com
+aikito remote bind https://aikito-cloud.notsonan.com
 ```
 
 使用相同的服务地址和账号。在浏览器中批准连接后，按终端提示输入恢复码。
@@ -168,7 +168,7 @@ aikito web
 
 使用之前连接的同一当前工作区，保持控制台运行，打开 **Resource Access**，然后：
 
-1. 打开 [Aikito Cloud 账号页](https://aikito.notsonan.com/account)。
+1. 打开 [Aikito Cloud 账号页](https://aikito-cloud.notsonan.com/account)。
 2. 在 **Authorize collections** 中勾选要共享的资源。只需查阅时选择 **Read**；
    需要 AI 客户端修改的资源再选择 **Write**。选择授权期限，点击 **Send for local confirmation**。
 3. 回到本机控制台，核对账号、服务、资源范围、读写权限和期限，确认这次授权请求。
@@ -185,7 +185,7 @@ aikito web
 | 设置 | 内容 |
 | --- | --- |
 | 名称 | `Aikito Cloud` |
-| Server URL | `https://aikito.notsonan.com/mcp` |
+| Server URL | `https://aikito-cloud.notsonan.com/mcp` |
 | 认证方式 | OAuth |
 | Client ID | `aikito-chatgpt` |
 | Client secret | 留空；此连接使用公开客户端，无需客户端密钥 |
@@ -254,7 +254,7 @@ Windows 上位于 `%APPDATA%\aikito\encrypted-remote\recovery.txt`；
 3. 在新设备安装 Aikito、初始化工作区，通过 SSH 将该密钥放到新设备对应的配置路径。
    macOS/Linux 上目录权限设为 `0700`、文件设为 `0600`；Windows 使用用户专属 ACL。
    不覆盖已有密钥，不复制整个密钥目录或账号凭据。
-4. 在新设备运行 `aikito remote bind https://aikito.notsonan.com`，用同一账号授权，
+4. 在新设备运行 `aikito remote bind https://aikito-cloud.notsonan.com`，用同一账号授权，
    然后运行 `aikito remote sync` 和 `aikito remote start`。已有对应密钥时无需恢复码。
 
 密钥与恢复码一样是秘密，不要放进 Git、聊天或日志。检查失败或仍要求恢复码时，
@@ -279,7 +279,7 @@ macOS 和 Linux 上的默认位置是：
 如果重置账号密码后，设备连接失效，可重新连接：
 
 ```bash
-aikito remote bind https://aikito.notsonan.com --rebind
+aikito remote bind https://aikito-cloud.notsonan.com --rebind
 ```
 
 Aikito 会复用账号原有的同步内容。如果这台机器仍有解密密钥，通常无需再次输入恢复码。

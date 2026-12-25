@@ -1,6 +1,6 @@
 site_name: Aikito
 site_description: Govern AI-agent context and durable memory from one Git-managed workspace.
-site_url: https://lsaint.github.io/aikito/
+site_url: https://aikito.notsonan.com/
 repo_url: https://github.com/lsaint/aikito
 repo_name: lsaint/aikito
 edit_uri: edit/main/docs/

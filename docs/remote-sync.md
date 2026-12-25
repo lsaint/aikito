@@ -73,7 +73,7 @@ Copy the connection command from your account page and run it in an interactive
 terminal:
 
 ```bash
-aikito remote bind https://aikito.notsonan.com
+aikito remote bind https://aikito-cloud.notsonan.com
 ```
 
 1. Open the link printed in the terminal if the browser does not open automatically.
@@ -139,7 +139,7 @@ Install a compatible Aikito client and initialize a workspace on the new machine
 
 ```bash
 aikito init workspace ~/aikito
-aikito remote bind https://aikito.notsonan.com
+aikito remote bind https://aikito-cloud.notsonan.com
 ```
 
 Use the same service address and account. Approve the browser connection, then
@@ -201,7 +201,7 @@ aikito web
 Use the same active workspace you connected. Keep the console running and open
 **Resource Access**. Then:
 
-1. Open your [Aikito Cloud account page](https://aikito.notsonan.com/account).
+1. Open your [Aikito Cloud account page](https://aikito-cloud.notsonan.com/account).
 2. Under **Authorize collections**, select the resources to share. Choose **Read**
    for lookup, and **Write** only for resources you want an AI client to change. Select
    an authorization lifetime and click **Send for local confirmation**.
@@ -221,7 +221,7 @@ server, and enter these Aikito Cloud settings:
 | Setting | Value |
 | --- | --- |
 | Name | `Aikito Cloud` |
-| Server URL | `https://aikito.notsonan.com/mcp` |
+| Server URL | `https://aikito-cloud.notsonan.com/mcp` |
 | Authentication | OAuth |
 | Client ID | `aikito-chatgpt` |
 | Client secret | Leave empty; this connection uses a public client |
@@ -303,7 +303,7 @@ over SSH. No Cloud reset is needed:
    matching key over SSH to its corresponding configuration path. On macOS/Linux,
    use directory mode `0700` and file mode `0600`; Windows requires owner-only
    ACLs. Do not overwrite an existing key or copy all keys or account credentials.
-4. On the new device, run `aikito remote bind https://aikito.notsonan.com` and
+4. On the new device, run `aikito remote bind https://aikito-cloud.notsonan.com` and
    authorize the same account, then run `aikito remote sync` and
    `aikito remote start`. A matching local key removes the need for the recovery code.
 
@@ -333,7 +333,7 @@ the saved identity. Resource access still requires the separate approval above.
 If an account password reset invalidates your device connection, reconnect with:
 
 ```bash
-aikito remote bind https://aikito.notsonan.com --rebind
+aikito remote bind https://aikito-cloud.notsonan.com --rebind
 ```
 
 Aikito reuses your account's existing synchronized content. If this machine still

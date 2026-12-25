@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="https://lsaint.github.io/aikito/">Homepage</a> · <a href="https://lsaint.github.io/aikito/guide/">Documentation</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="https://aikito.notsonan.com/">Homepage</a> · <a href="https://aikito.notsonan.com/guide/">Documentation</a>
 </p>
 
 Aikito gives you one place to govern the context your coding agents share.
@@ -146,7 +146,7 @@ Detailed safety and boundary references:
 
 ## Documentation
 
-Visit the full [documentation site](https://lsaint.github.io/aikito/guide/) or dive into:
+Visit the full [documentation site](https://aikito.notsonan.com/guide/) or dive into:
 
 - [Getting started](docs/guide.md): installation through adopting your existing setup.
 - [Workspace and synchronization](docs/architecture.md): directory layout, scopes, and linking model.
