@@ -240,6 +240,31 @@ class RenderDoctorReportTest(unittest.TestCase):
 
 
 class CheckProjectsTest(unittest.TestCase):
+    def test_empty_project_leftover_is_not_invalid_config(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            workspace = root / "workspace"
+            (workspace / "projects" / "gone" / "memory" / "notes").mkdir(parents=True)
+            write_agents(workspace, "[agents.codex]\n")
+
+            section = check_projects(workspace, root)
+
+        self.assertFalse(any("gone" in f.message for f in section.findings))
+
+    def test_project_directory_with_files_but_no_config_still_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            workspace = root / "workspace"
+            notes = workspace / "projects" / "broken" / "memory" / "notes"
+            notes.mkdir(parents=True)
+            (notes / "keep.md").write_text("# Keep\n", encoding="utf-8")
+            write_agents(workspace, "[agents.codex]\n")
+
+            section = check_projects(workspace, root)
+
+        failures = [f for f in section.findings if f.status == "FAIL"]
+        self.assertTrue(any("Project 'broken'" in f.message for f in failures))
+
     def test_reports_missing_native_instructions_with_sync_hint(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
@@ -778,6 +803,16 @@ agents = ["claude-code"]
             [],
             msg=f"User custom server should not be reported as orphan: {fails}",
         )
+
+    def test_empty_project_leftover_is_reported_as_fixable_warning(self) -> None:
+        (self.aikito_dir / "projects" / "gone" / "memory" / "notes").mkdir(parents=True)
+
+        section = check_orphans(self.aikito_dir, self.home)
+
+        warnings = [f for f in section.findings if "projects/gone" in f.message]
+        self.assertEqual(len(warnings), 1)
+        self.assertEqual(warnings[0].status, "WARN")
+        self.assertEqual(warnings[0].fix_hint, "aikito doctor --fix")
 
     def test_residual_previously_managed_mcp_is_reported_as_orphan(self) -> None:
         # mcps directory has NO servers defined
@@ -1635,6 +1670,21 @@ class DoctorFixesTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def test_run_doctor_fixes_removes_only_empty_project_leftovers(self) -> None:
+        from aikito.doctor import run_doctor_fixes
+
+        projects = self.aikito_dir / "projects"
+        (projects / "gone" / "memory" / "notes").mkdir(parents=True)
+        kept_notes = projects / "kept" / "memory" / "notes"
+        kept_notes.mkdir(parents=True)
+        (kept_notes / "keep.md").write_text("# Keep\n", encoding="utf-8")
+
+        result = run_doctor_fixes(self.aikito_dir, self.home)
+
+        self.assertFalse((projects / "gone").exists())
+        self.assertTrue((kept_notes / "keep.md").is_file())
+        self.assertTrue(any("projects/gone" in fix for fix in result))
 
     def test_run_doctor_fixes_adds_missing_agent_fields_without_overwrite(self) -> None:
         from aikito.doctor import run_doctor_fixes

@@ -16,7 +16,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .project_approval import candidate_checkout, checkout_approval_error
-from .project_config import get_project_candidate_paths, project_sync_trigger
+from .project_config import (
+    get_project_candidate_paths,
+    is_empty_project_leftover,
+    project_sync_trigger,
+)
 from .project_sync import apply_project_sync_batch, build_project_sync_batch
 from .writer_lock import WorkspaceWriterLock
 from .workspace.resource_state import PENDING_COMMIT_STATE, state_path
@@ -147,7 +151,7 @@ def reconcile_local_projects(
         return AutoProjectResult()
     results: list[CheckoutResult] = []
     for directory in sorted(projects.iterdir()):
-        if not directory.is_dir():
+        if not directory.is_dir() or is_empty_project_leftover(directory):
             continue
         project = directory.name
         try:

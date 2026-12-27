@@ -34,7 +34,11 @@ from ..project import (
     collect_project_skill_states,
     collect_project_summaries,
 )
-from ..project_config import ProjectBinding, resolve_project_binding
+from ..project_config import (
+    ProjectBinding,
+    is_empty_project_leftover,
+    resolve_project_binding,
+)
 from ..report_models import OrphanSubagentFile
 from ..subagent import (
     SubagentDefinition,
@@ -215,7 +219,9 @@ class WorkspaceInspectionContext:
         return tuple(
             _load_project_config_entry(project_dir, self.home)
             for project_dir in sorted(projects_dir.iterdir())
-            if project_dir.is_dir() and not project_dir.name.startswith(".")
+            if project_dir.is_dir()
+            and not project_dir.name.startswith(".")
+            and not is_empty_project_leftover(project_dir)
         )
 
     @cached_property

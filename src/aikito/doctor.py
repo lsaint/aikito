@@ -74,6 +74,7 @@ from .project import (
     resolve_project_binding,
 )
 from .project_auto_apply import CheckoutResult, reconcile_local_projects
+from .project_config import is_empty_project_leftover
 from .registry import (
     add_missing_agent_fields,
     missing_agent_fields,
@@ -458,6 +459,15 @@ def check_orphans(
                 findings.append(_warn(msg, fix_hint))
         else:
             findings.append(_ok("No orphan skill directories in skills/"))
+
+    # 2c. Project directories left empty after the project was removed elsewhere
+    for leftover in _empty_project_leftovers(aikito_dir):
+        findings.append(
+            _warn(
+                f"projects/{leftover.name}: empty leftover directory, safe to delete",
+                "aikito doctor --fix",
+            )
+        )
 
     agents_skills_dir = home / ".agents" / "skills"
     if agents_skills_dir.is_dir():
@@ -1783,6 +1793,23 @@ def check_conflict_markers(
     return DoctorSection(name="ConflictMarkers", findings=findings)
 
 
+def _empty_project_leftovers(aikito_dir: Path) -> list[Path]:
+    projects_dir = aikito_dir / "projects"
+    if not projects_dir.is_dir():
+        return []
+    return [
+        path
+        for path in sorted(projects_dir.iterdir())
+        if not path.name.startswith(".") and is_empty_project_leftover(path)
+    ]
+
+
+def _remove_empty_tree(root: Path) -> None:
+    # rmdir refuses non-empty directories, so a file created concurrently survives.
+    for directory, _, _ in os.walk(root, topdown=False):
+        os.rmdir(directory)
+
+
 def run_doctor_fixes(aikito_dir: Path, home: Path | None = None) -> list[str]:
     """Apply safe Agent registry fixes and abandoned temporary state cleanup."""
     fixes: list[str] = []
@@ -1824,6 +1851,13 @@ def run_doctor_fixes(aikito_dir: Path, home: Path | None = None) -> list[str]:
             pass
 
     projects_dir = aikito_dir / "projects"
+    for leftover in _empty_project_leftovers(aikito_dir):
+        try:
+            _remove_empty_tree(leftover)
+            fixes.append(f"projects/{leftover.name}: removed empty leftover directory")
+        except OSError:
+            pass
+
     if projects_dir.is_dir():
         for proj_dir in sorted(projects_dir.iterdir()):
             agent_toml = proj_dir / "agent.toml"

@@ -17,6 +17,7 @@ from .compat import resolve_symlink_target
 from .project_config import (
     candidate_path_views as _candidate_path_views,
     joined_candidate_paths as _joined_candidate_paths,
+    is_empty_project_leftover,
     resolve_project_binding,
     project_sync_trigger,
 )
@@ -310,6 +311,8 @@ def collect_project_summaries(
         raw_projects = []
         for project_dir in sorted(projects_dir.iterdir()):
             if not project_dir.is_dir() or project_dir.name.startswith("."):
+                continue
+            if is_empty_project_leftover(project_dir):
                 continue
             config_path = project_dir / "agent.toml"
             try:

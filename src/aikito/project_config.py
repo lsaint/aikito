@@ -23,6 +23,24 @@ def project_sync_trigger(config: Mapping[str, Any]) -> str:
     return value
 
 
+def is_empty_project_leftover(project_dir: Path) -> bool:
+    """Return whether a project directory holds only empty subdirectories.
+
+    Workspace synchronization transfers files, not directories, so removing a
+    project on one host can leave local scaffolding such as ``memory/notes``
+    behind on others. Such a directory has no ``agent.toml`` and is not a
+    project; any file or symbolic link keeps it a real (possibly broken) one.
+    """
+    if project_dir.is_symlink() or not project_dir.is_dir():
+        return False
+    try:
+        return all(
+            path.is_dir() and not path.is_symlink() for path in project_dir.rglob("*")
+        )
+    except OSError:
+        return False
+
+
 @dataclass(frozen=True)
 class ProjectPathEntry:
     label: str

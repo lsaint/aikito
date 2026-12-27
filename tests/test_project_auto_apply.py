@@ -211,6 +211,16 @@ def test_workspace_pending_blocks_application(project):
     assert p.target.read_text(encoding="utf-8") == "v1"
 
 
+def test_empty_project_leftover_is_not_blocked(project):
+    p = project
+    (p.ws / "projects" / "gone" / "memory" / "notes").mkdir(parents=True)
+
+    result = reconcile_local_projects(p.ws, p.home, dry_run=True)
+
+    assert "gone" not in {item.project for item in result.checkouts}
+    assert "gone" not in {s.name for s in collect_project_summaries(p.ws, p.home)}
+
+
 def test_offline_checkout_is_not_created(project, tmp_path):
     p = project
     approve(p)

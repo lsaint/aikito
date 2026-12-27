@@ -170,6 +170,18 @@ class TestCliWorkflowE2E:
 
         test_note.unlink()
 
+    def test_doctor_fix_removes_empty_project_leftover(self) -> None:
+        self.run_cli("init", "workspace", str(self.workspace))
+        leftover = self.workspace / "projects" / "gone"
+        (leftover / "memory" / "notes").mkdir(parents=True)
+
+        before = self.run_cli("doctor", "--no-color", check=False)
+        assert "projects/gone" in before.stdout
+        assert "Project 'gone'" not in before.stdout
+
+        self.run_cli("doctor", "--fix", "--no-color", check=False)
+        assert not leftover.exists()
+
     def test_sync_conflict_blocking(self) -> None:
         self.run_cli("init", "workspace", str(self.workspace))
         self.run_cli("init", "project", "example", str(self.project_dir))
