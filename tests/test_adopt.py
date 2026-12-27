@@ -1180,13 +1180,51 @@ url = "https://example.com/shared"
             encoding="utf-8",
         )
 
-        server = build_adopt_plan(self.target_path, self.fake_home).mcp_servers[0]
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            server = build_adopt_plan(self.target_path, self.fake_home).mcp_servers[0]
 
         self.assertEqual(
             server.config_data["headers"]["Authorization"],
             "${AIKITO_PRIVATE_API_AUTHORIZATION}",
         )
         self.assertEqual(server.config_data["headers"]["X-API-Version"], "2026-08-09")
+        self.assertIn("[SECURITY]", stderr.getvalue())
+
+    def test_managed_mcp_rendered_secret_does_not_warn(self) -> None:
+        # agy cannot interpolate environment references, so Aikito itself
+        # renders managed credentials literally into its native config.
+        (self.target_path / "mcps").mkdir()
+        (self.target_path / "mcps" / "private-api.toml").write_text(
+            'transport = "remote"\n'
+            'url = "https://example.com/mcp"\n'
+            'agents = ["github-copilot"]\n\n'
+            "[headers]\n"
+            'Authorization = "Bearer ${PRIVATE_API_TOKEN}"\n',
+            encoding="utf-8",
+        )
+        copilot_dir = self.fake_home / ".copilot"
+        copilot_dir.mkdir(parents=True)
+        (copilot_dir / "mcp-config.json").write_text(
+            json.dumps(
+                {
+                    "mcpServers": {
+                        "private-api": {
+                            "type": "http",
+                            "url": "https://example.com/mcp",
+                            "headers": {"Authorization": "Bearer rendered-secret"},
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            build_adopt_plan(self.target_path, self.fake_home)
+
+        self.assertNotIn("[SECURITY]", stderr.getvalue())
 
     def test_adopt_request_and_structured_file_plans(self) -> None:
         codex_dir = self.fake_home / ".codex"

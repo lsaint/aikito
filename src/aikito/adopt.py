@@ -785,14 +785,20 @@ def scan_mcp_servers(
                 source_file=source_file,
             )
 
-    def _sanitize(name: str, config: Dict[str, Any]) -> Dict[str, Any]:
+    def _sanitize(name: str, config: Dict[str, Any], *, quiet: bool) -> Dict[str, Any]:
+        # Managed entries are rendered by Aikito itself (agy cannot interpolate
+        # environment references), so redact them silently instead of warning.
+        def _emit(warnings: list[str]) -> None:
+            if not quiet:
+                for w in warnings:
+                    print(w, file=sys.stderr)
+
         config = dict(config)
         for url_key in ("url", "serverUrl"):
             if isinstance(config.get(url_key), str) and config[url_key].strip():
                 sanitized_url, url_warnings = sanitize_mcp_url(config[url_key], name)
                 config[url_key] = sanitized_url
-                for w in url_warnings:
-                    print(w, file=sys.stderr)
+                _emit(url_warnings)
         if isinstance(config.get("env"), dict):
             config["env"], _ = _sanitize_mcp_env(config["env"])
         if isinstance(config.get("headers"), dict):
@@ -800,21 +806,18 @@ def scan_mcp_servers(
                 config["headers"], name
             )
             config["headers"] = sanitized_headers
-            for w in header_warnings:
-                print(w, file=sys.stderr)
+            _emit(header_warnings)
         if isinstance(config.get("oauth"), dict):
             sanitized_oauth, oauth_warnings = _sanitize_mcp_oauth(config["oauth"], name)
             config["oauth"] = sanitized_oauth
-            for w in oauth_warnings:
-                print(w, file=sys.stderr)
+            _emit(oauth_warnings)
         if isinstance(config.get("overrides"), dict):
             overrides = {}
             for ag, ag_cfg in config["overrides"].items():
                 if isinstance(ag_cfg, dict) and isinstance(ag_cfg.get("oauth"), dict):
                     ag_copy = dict(ag_cfg)
                     ag_copy["oauth"], ow = _sanitize_mcp_oauth(ag_cfg["oauth"], name)
-                    for w in ow:
-                        print(w, file=sys.stderr)
+                    _emit(ow)
                     overrides[ag] = ag_copy
                 else:
                     overrides[ag] = ag_cfg
@@ -851,12 +854,13 @@ def scan_mcp_servers(
 
     for agent, path, adapter in native_sources:
         for name, entry in _read_source(agent, path, adapter).items():
-            converted = adapter.import_entry(_sanitize(name, entry))
+            managed = _resolve_canonical_name(name, agent) in existing_mcps
+            converted = adapter.import_entry(_sanitize(name, entry, quiet=managed))
             if converted is None:
                 # Skip warning when the local/stdio server is already managed by the
                 # workspace or is a built-in server for this agent.
                 if (
-                    _resolve_canonical_name(name, agent) in existing_mcps
+                    managed
                     or (agent, name) in existing_override_targets
                     or name in agent_builtin_mcps.get(agent, set())
                 ):
