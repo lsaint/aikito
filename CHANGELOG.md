@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.3] - 2026-12-27
+
+### Fixed
+
+- Silenced plaintext URL, header, and OAuth sanitization warnings in `aikito adopt` for MCP servers already managed by the workspace.
+- Treated empty project leftover directories (containing only empty subdirectories and no `agent.toml`) as fixable warnings in `aikito doctor` (removable via `aikito doctor --fix`) instead of invalid projects during inspection, listing, and auto-apply.
+
 ## [1.68.2] - 2026-12-25
 
 ### Changed
