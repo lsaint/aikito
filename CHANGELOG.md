@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.4] - 2026-12-30
+
+### Added
+
+- Added `install_source`, `extras`, and `source_path` diagnostic fields to `aikito version --json`.
+
+### Fixed
+
+- Detected installation sources by parsing `uv-receipt.toml` and `direct_url.json` (stdlib only) to emit accurate upgrade commands for PyPI, local directory, Git, Homebrew, pipx, and Windows installer sources while preserving extras, normalizing Windows paths before matching installer directories, and removing the bare `uv` substring match.
+- Warned during upgrades on Windows when a background remote watch is active, verified `GetExitCodeProcess` in Windows PID liveness checks, ended the scheduled task best-effort, and waited for both the worker and its `aikito.exe` parent process to exit during `aikito remote stop`.
+- Added a null guard to the PowerShell completion `$PROFILE` snippet and documented `install.ps1` to `uv tool` cleanup on Windows.
+
 ## [1.68.3] - 2026-12-27
 
 ### Fixed
@@ -1378,7 +1390,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   scanning, integrity checks, and automated tests.
 - Added installation and operational documentation for macOS, Linux, and WSL2.
 
-[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.2...HEAD
+[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.4...HEAD
+[1.68.4]: https://github.com/lsaint/aikito/compare/v1.68.3...v1.68.4
+[1.68.3]: https://github.com/lsaint/aikito/compare/v1.68.2...v1.68.3
 [1.68.2]: https://github.com/lsaint/aikito/compare/v1.68.1...v1.68.2
 [1.68.1]: https://github.com/lsaint/aikito/compare/v1.68.0...v1.68.1
 [1.68.0]: https://github.com/lsaint/aikito/compare/v1.67.2...v1.68.0
