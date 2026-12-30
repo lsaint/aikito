@@ -20,7 +20,7 @@ from pathlib import Path
 
 from ..compat import atomic_write_private, is_windows
 from ..config import get_inbox_path
-from ..git_ops import AutoCommitResult, auto_commit_synced_paths
+from ..git_ops import AutoCommitResult, SyncedResourceChange, auto_commit_synced_paths
 from ..naming import is_recognized_workspace
 from ..writer_lock import WorkspaceWriterLock
 from . import remote_limits
@@ -1048,6 +1048,7 @@ class ApplyResult:
 
     backup_index: Path | None = None
     applied_local_paths: tuple[str, ...] = ()
+    applied_local_changes: tuple[SyncedResourceChange, ...] = ()
 
 
 def apply_reconcile_plan(
@@ -1097,6 +1098,20 @@ def apply_reconcile_plan(
                     if item.after is not None
                     else plan.local_snapshot.resources,
                     _local_policy(plan.local).inbox_prefix,
+                )
+                for item in plan.changes
+                if item.target == "local"
+            )
+            local_change_meta = tuple(
+                SyncedResourceChange(
+                    id=item.id,
+                    action=item.action,
+                    path=(
+                        remote_resources[item.id].parts[0].path
+                        if item.after is not None
+                        else plan.local_snapshot.resources[item.id].parts[0].path
+                    ),
+                    backup_local=item.backup_local,
                 )
                 for item in plan.changes
                 if item.target == "local"
@@ -1234,6 +1249,7 @@ def apply_reconcile_plan(
                     return ApplyResult(
                         backup_index=backup_index,
                         applied_local_paths=applied_paths,
+                        applied_local_changes=local_change_meta if applied_paths else (),
                     )
                 state_path(plan.local, REPLICA_STATE, create=True)
                 apply(
@@ -1250,6 +1266,7 @@ def apply_reconcile_plan(
                 return ApplyResult(
                     backup_index=backup_index,
                     applied_local_paths=applied_paths,
+                    applied_local_changes=local_change_meta if applied_paths else (),
                 )
     except (
         WorkspaceCoreError,
@@ -1283,6 +1300,9 @@ def run_reconciliation(
     choices = dict(resolutions or {})
     applied = []
     applied_local_paths: list[str] = []
+    applied_local_changes: list[SyncedResourceChange] = []
+    previous_revision: int | None = None
+    previous_revision_set = False
     backup_indexes = []
     backup_paths = []
     rounds = 0
@@ -1291,7 +1311,11 @@ def run_reconciliation(
         if not applied_local_paths:
             return res
         commit_res = auto_commit_synced_paths(
-            local, applied_local_paths, revision=res.revision
+            local,
+            applied_local_paths,
+            revision=res.revision,
+            previous_revision=previous_revision,
+            changes=applied_local_changes,
         )
         return replace(res, auto_commit_result=commit_res)
 
@@ -1327,7 +1351,13 @@ def run_reconciliation(
                         remote=remote,
                     )
                     backup_index = apply_result.backup_index
+                    if not previous_revision_set:
+                        previous_revision = (
+                            plan.state.revision if plan.state is not None else None
+                        )
+                        previous_revision_set = True
                     applied_local_paths.extend(apply_result.applied_local_paths)
+                    applied_local_changes.extend(apply_result.applied_local_changes)
                     break
                 except WorkspaceReconcileError as exc:
                     if not isinstance(exc.__cause__, SnapshotExpired):
