@@ -125,10 +125,16 @@ def _is_pid_alive(pid: int) -> bool:
             handle = kernel32.OpenProcess(
                 0x1000, False, pid
             )  # PROCESS_QUERY_LIMITED_INFORMATION
-            if handle:
-                kernel32.CloseHandle(handle)
+            if not handle:
+                return False
+            try:
+                exit_code = ctypes.c_ulong()
+                still_active = 259  # STILL_ACTIVE
+                if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return exit_code.value == still_active
                 return True
-            return False
+            finally:
+                kernel32.CloseHandle(handle)
         except Exception:
             return False
 

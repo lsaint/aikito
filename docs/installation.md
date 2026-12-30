@@ -100,6 +100,23 @@ You should see a version and the command list. If the shell cannot find
 
 ### Troubleshooting
 
+#### Switching from `install.ps1` to `uv tool` (Windows)
+
+If you previously installed Aikito via `install.ps1` into
+`%LOCALAPPDATA%\Programs\aikito` and later switched to `uv tool install aikito`,
+remove the old virtual environment so two `aikito.exe` binaries do not coexist
+on `PATH`:
+
+```powershell
+# Inspect all aikito executables on PATH
+Get-Command aikito -All
+
+# Remove the old install.ps1 directory if no longer needed
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\aikito"
+```
+
+#### Regional PyPI mirrors
+
 If you recently published or upgraded a release and your package manager reports that `aikito` was not found, regional PyPI mirrors (such as Aliyun, Tsinghua, etc.) or local caches may be experiencing synchronization delays. Install directly from the official PyPI index:
 
 ```bash

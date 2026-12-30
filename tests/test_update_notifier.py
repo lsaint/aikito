@@ -94,31 +94,290 @@ class UpgradeCommandTest(unittest.TestCase):
         with patch.object(
             sys, "executable", "/opt/homebrew/Cellar/aikito/1.39.0/bin/python"
         ):
-            cmd = update_notifier.get_upgrade_command()
-            self.assertEqual(cmd, "brew upgrade lsaint/tap/aikito")
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "homebrew")
+            self.assertEqual(
+                update_notifier.get_upgrade_command(info),
+                "brew upgrade lsaint/tap/aikito",
+            )
 
     def test_upgrade_command_uv(self) -> None:
-        with patch.object(
-            sys, "executable", "/home/user/.local/share/uv/tools/aikito/bin/python"
+        with (
+            patch.object(
+                sys, "executable", "/home/user/.local/share/uv/tools/aikito/bin/python"
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "pypi")
+            self.assertEqual(info.installer, "uv")
+            self.assertEqual(
+                update_notifier.get_upgrade_command(info), "uv tool upgrade aikito"
+            )
+
+    def test_upgrade_command_uv_windows_backslash_path(self) -> None:
+        with (
+            patch.object(
+                sys,
+                "executable",
+                r"C:\Users\alice\AppData\Roaming\uv\tools\aikito\Scripts\python.exe",
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.installer, "uv")
+            self.assertEqual(info.install_source, "pypi")
+
+    def test_username_containing_uv_not_misdetected(self) -> None:
+        with (
+            patch.object(
+                sys,
+                "executable",
+                r"C:\Users\uv\AppData\Local\Programs\Python\Python312\python.exe",
+            ),
+            patch(
+                "pathlib.Path.resolve",
+                return_value=Path("/lib/site-packages/aikito/update_notifier.py"),
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertIsNone(info.installer)
+            self.assertEqual(info.install_source, "pypi")
+
+    def test_upgrade_command_pipx(self) -> None:
+        with (
+            patch.object(
+                sys,
+                "executable",
+                "/home/user/.local/share/pipx/venvs/aikito/bin/python",
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "pipx")
+            self.assertEqual(
+                update_notifier.get_upgrade_command(info), "pipx upgrade aikito"
+            )
+
+    def test_upgrade_command_windows_installer(self) -> None:
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.object(
+                sys,
+                "executable",
+                r"C:\Users\alice\AppData\Local\Programs\aikito\Scripts\python.exe",
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "windows-installer")
+            self.assertEqual(
+                update_notifier.get_upgrade_command(info),
+                "irm https://raw.githubusercontent.com/lsaint/aikito/main/install.ps1 | iex",
+            )
+
+    def test_upgrade_command_fallback(self) -> None:
+        with (
+            patch.object(sys, "executable", "/usr/bin/python3"),
+            patch(
+                "pathlib.Path.resolve",
+                return_value=Path("/usr/lib/python3/dist-packages/aikito"),
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=None),
         ):
             cmd = update_notifier.get_upgrade_command()
             self.assertEqual(cmd, "uv tool upgrade aikito")
 
-    def test_upgrade_command_pipx(self) -> None:
-        with patch.object(
-            sys, "executable", "/home/user/.local/share/pipx/venvs/aikito/bin/python"
-        ):
-            cmd = update_notifier.get_upgrade_command()
-            self.assertEqual(cmd, "pipx upgrade aikito")
-
-    def test_upgrade_command_fallback(self) -> None:
-        with patch.object(sys, "executable", "/usr/bin/python3"):
-            with patch(
-                "pathlib.Path.resolve",
-                return_value=Path("/usr/lib/python3/dist-packages/aikito"),
+    def test_detect_uv_receipt_local_dir_with_extras(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+            (prefix / "uv-receipt.toml").write_text(
+                '[tool]\nrequirements = [{ name = "aikito", extras = ["encrypted"], directory = "/tmp/my aikito" }]\n',
+                encoding="utf-8",
+            )
+            with (
+                patch.object(sys, "prefix", str(prefix)),
+                patch.object(sys, "executable", "/usr/bin/python3"),
+                patch(
+                    "pathlib.Path.resolve",
+                    return_value=Path("/opt/uv/tools/aikito/lib/aikito"),
+                ),
+                patch("aikito.update_notifier._read_direct_url", return_value=None),
             ):
-                cmd = update_notifier.get_upgrade_command()
-                self.assertEqual(cmd, "uv tool upgrade aikito")
+                info = update_notifier.detect_install_info()
+                self.assertEqual(info.install_source, "local-dir")
+                self.assertEqual(info.extras, ("encrypted",))
+                self.assertEqual(info.source_path, "/tmp/my aikito")
+                self.assertFalse(info.editable)
+                cmd = update_notifier.get_upgrade_command(info)
+                self.assertEqual(
+                    cmd,
+                    'git -C "/tmp/my aikito" pull && uv tool upgrade aikito --reinstall',
+                )
+                notes = update_notifier.get_upgrade_notes(info)
+                self.assertTrue(
+                    any(
+                        'uv tool install --force "aikito[encrypted]"' in n
+                        for n in notes
+                    )
+                )
+
+    def test_detect_uv_receipt_editable_local_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+            (prefix / "uv-receipt.toml").write_text(
+                '[tool]\nrequirements = [{ name = "aikito", editable = "/Users/me/aikito-src" }]\n',
+                encoding="utf-8",
+            )
+            with (
+                patch.object(sys, "prefix", str(prefix)),
+                patch.object(sys, "executable", "/usr/bin/python3"),
+                patch(
+                    "pathlib.Path.resolve",
+                    return_value=Path("/Users/me/aikito-src/src/aikito"),
+                ),
+                patch("aikito.update_notifier._read_direct_url", return_value=None),
+            ):
+                info = update_notifier.detect_install_info()
+                self.assertEqual(info.install_source, "local-dir")
+                self.assertTrue(info.editable)
+                self.assertEqual(info.extras, ())
+                self.assertEqual(
+                    update_notifier.get_upgrade_command(info),
+                    "git -C /Users/me/aikito-src pull && uv tool upgrade aikito --reinstall",
+                )
+                notes = update_notifier.get_upgrade_notes(info)
+                self.assertIn(
+                    "To switch back to PyPI, run: uv tool install --force aikito",
+                    notes,
+                )
+
+    def test_detect_uv_receipt_git_with_extras_and_branch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+            (prefix / "uv-receipt.toml").write_text(
+                '[tool]\nrequirements = [{ name = "aikito", extras = ["encrypted"], git = "https://github.com/lsaint/aikito.git?branch=main" }]\n',
+                encoding="utf-8",
+            )
+            with (
+                patch.object(sys, "prefix", str(prefix)),
+                patch.object(sys, "executable", "/usr/bin/python3"),
+                patch(
+                    "pathlib.Path.resolve",
+                    return_value=Path("/opt/uv/tools/aikito/lib/aikito"),
+                ),
+                patch("aikito.update_notifier._read_direct_url", return_value=None),
+            ):
+                info = update_notifier.detect_install_info()
+                self.assertEqual(info.install_source, "git")
+                self.assertEqual(info.extras, ("encrypted",))
+                self.assertEqual(
+                    info.source_path,
+                    "git+https://github.com/lsaint/aikito.git@main",
+                )
+                self.assertEqual(
+                    update_notifier.get_upgrade_command(info),
+                    'uv tool install --force "aikito[encrypted] @ git+https://github.com/lsaint/aikito.git@main"',
+                )
+                notes = update_notifier.get_upgrade_notes(info)
+                self.assertIn(
+                    'To switch back to PyPI, run: uv tool install --force "aikito[encrypted]"',
+                    notes,
+                )
+
+    def test_detect_direct_url_file_windows_path(self) -> None:
+        direct_url = {
+            "dir_info": {"editable": False},
+            "url": "file:///C:/Users/alice/aikito-src",
+        }
+        with (
+            patch.object(
+                sys,
+                "executable",
+                r"C:\Users\alice\AppData\Roaming\uv\tools\aikito\Scripts\python.exe",
+            ),
+            patch(
+                "pathlib.Path.resolve",
+                return_value=Path("/site-packages/aikito/update_notifier.py"),
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=direct_url),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "local-dir")
+            self.assertEqual(info.source_path, r"C:\Users\alice\aikito-src")
+            self.assertFalse(info.editable)
+
+    def test_detect_direct_url_git_vcs_info(self) -> None:
+        direct_url = {
+            "url": "https://github.com/lsaint/aikito.git",
+            "vcs_info": {"vcs": "git", "requested_revision": "v1.68.3"},
+        }
+        with (
+            patch.object(
+                sys, "executable", "/home/user/.local/share/uv/tools/aikito/bin/python"
+            ),
+            patch(
+                "pathlib.Path.resolve",
+                return_value=Path("/site-packages/aikito/update_notifier.py"),
+            ),
+            patch("aikito.update_notifier._read_uv_receipt", return_value=None),
+            patch("aikito.update_notifier._read_direct_url", return_value=direct_url),
+        ):
+            info = update_notifier.detect_install_info()
+            self.assertEqual(info.install_source, "git")
+            self.assertEqual(
+                info.source_path,
+                "git+https://github.com/lsaint/aikito.git@v1.68.3",
+            )
+            self.assertEqual(
+                update_notifier.get_upgrade_command(info),
+                'uv tool install --force "git+https://github.com/lsaint/aikito.git@v1.68.3"',
+            )
+
+    def test_windows_active_remote_watch_warning_in_notice(self) -> None:
+        info = update_notifier.InstallInfo(install_source="pypi", installer="uv")
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch(
+                "aikito.workspace.worker_lock.is_worker_running",
+                return_value=(True, 4321),
+            ),
+        ):
+            notice = update_notifier.format_upgrade_notice(
+                "1.0.0",
+                "2.0.0",
+                info=info,
+                aikito_dir=Path("/dummy/ws"),
+            )
+        self.assertIn("Background remote watch is running (PID: 4321)", notice)
+        self.assertIn("aikito remote stop", notice)
+        self.assertIn("aikito remote start", notice)
+
+    def test_non_windows_skips_remote_watch_warning(self) -> None:
+        info = update_notifier.InstallInfo(install_source="pypi", installer="uv")
+        with (
+            patch.object(sys, "platform", "darwin"),
+            patch(
+                "aikito.workspace.worker_lock.is_worker_running",
+                return_value=(True, 4321),
+            ) as mock_running,
+        ):
+            notice = update_notifier.format_upgrade_notice(
+                "1.0.0",
+                "2.0.0",
+                info=info,
+                aikito_dir=Path("/dummy/ws"),
+            )
+        mock_running.assert_not_called()
+        self.assertNotIn("Background remote watch", notice)
 
 
 class SuppressionTest(unittest.TestCase):
@@ -367,14 +626,25 @@ class CmdVersionTest(unittest.TestCase):
             {"last_checked": time.time(), "latest_version": "99.0.0"},
             self.cache_file,
         )
+        fake_info = update_notifier.InstallInfo(
+            install_source="local-dir",
+            extras=("encrypted",),
+            source_path="/Users/me/aikito-src",
+            editable=False,
+            installer="uv",
+        )
         args = MagicMock(check=False, force=False, json=True)
         out = io.StringIO()
         with (
             patch.dict(os.environ, {"AIKITO_UPDATE_CACHE_FILE": str(self.cache_file)}),
             patch("sys.stdout", out),
             patch(
+                "aikito.update_notifier.detect_install_info",
+                return_value=fake_info,
+            ),
+            patch(
                 "aikito.update_notifier.get_upgrade_command",
-                return_value="uv tool upgrade aikito",
+                return_value="git -C /Users/me/aikito-src pull && uv tool upgrade aikito --reinstall",
             ),
         ):
             update_notifier.cmd_version(args)
@@ -383,7 +653,13 @@ class CmdVersionTest(unittest.TestCase):
         self.assertEqual(result["version"], update_notifier.__version__)
         self.assertEqual(result["latest_version"], "99.0.0")
         self.assertTrue(result["update_available"])
-        self.assertEqual(result["upgrade_command"], "uv tool upgrade aikito")
+        self.assertEqual(
+            result["upgrade_command"],
+            "git -C /Users/me/aikito-src pull && uv tool upgrade aikito --reinstall",
+        )
+        self.assertEqual(result["install_source"], "local-dir")
+        self.assertEqual(result["extras"], ["encrypted"])
+        self.assertEqual(result["source_path"], "/Users/me/aikito-src")
 
     def test_cmd_version_check_network_failed(self) -> None:
         args = MagicMock(check=True, force=False, json=False)

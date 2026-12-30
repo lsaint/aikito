@@ -23,7 +23,98 @@ from pathlib import Path
 
 from ..compat import is_windows
 from .resource_state import WORKER_LOG_STATE, WORKER_STOP_STATE, state_path
-from .worker_lock import is_worker_running
+from .worker_lock import _is_pid_alive, is_worker_running
+
+
+def _get_windows_parent_process(pid: int) -> tuple[int, str] | None:
+    """Return (parent_pid, parent_exe_name) for *pid* on Windows, or None."""
+    if not is_windows() or pid <= 0:
+        return None
+    try:
+        import ctypes
+        import ctypes.wintypes
+
+        th32cs_snapprocess = 0x00000002
+        invalid_handle_value = ctypes.c_void_p(-1).value
+
+        class _ProcessEntry32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", ctypes.wintypes.DWORD),
+                ("cntUsage", ctypes.wintypes.DWORD),
+                ("th32ProcessID", ctypes.wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", ctypes.wintypes.DWORD),
+                ("cntThreads", ctypes.wintypes.DWORD),
+                ("th32ParentProcessID", ctypes.wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", ctypes.wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260),
+            ]
+
+        kernel32 = ctypes.windll.kernel32
+        kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
+        snapshot = kernel32.CreateToolhelp32Snapshot(th32cs_snapprocess, 0)
+        if not snapshot or snapshot == invalid_handle_value:
+            return None
+
+        try:
+            entry = _ProcessEntry32W()
+            entry.dwSize = ctypes.sizeof(_ProcessEntry32W)
+            parents: dict[int, int] = {}
+            names: dict[int, str] = {}
+
+            if kernel32.Process32FirstW(ctypes.c_void_p(snapshot), ctypes.byref(entry)):
+                while True:
+                    proc_id = int(entry.th32ProcessID)
+                    parents[proc_id] = int(entry.th32ParentProcessID)
+                    names[proc_id] = str(entry.szExeFile)
+                    if not kernel32.Process32NextW(
+                        ctypes.c_void_p(snapshot), ctypes.byref(entry)
+                    ):
+                        break
+
+            ppid = parents.get(pid)
+            if not ppid:
+                return None
+            return ppid, names.get(ppid, "")
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(snapshot))
+    except Exception:
+        return None
+
+
+def _wait_for_pids_exit(pids: list[int], timeout: float) -> list[int]:
+    """Wait until all PIDs exit or *timeout* elapses; return remaining alive PIDs."""
+    remaining = [p for p in dict.fromkeys(pids) if p > 0]
+    if not remaining:
+        return []
+    deadline = time.monotonic() + timeout
+    while remaining:
+        remaining = [p for p in remaining if _is_pid_alive(p)]
+        if not remaining or time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    return remaining
+
+
+def _force_kill_pid(pid: int, *, tree: bool = False) -> None:
+    """Terminate a process forcefully (with process tree option on Windows)."""
+    if pid <= 0 or pid in (os.getpid(), os.getppid()):
+        return
+    if not is_windows():
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    else:
+        cmd = ["taskkill", "/f"]
+        if tree:
+            cmd.append("/t")
+        cmd.extend(["/pid", str(pid)])
+        try:
+            subprocess.run(cmd, check=False, capture_output=True)
+        except Exception:
+            pass
 
 
 def get_workspace_slug(workspace: Path) -> str:
@@ -242,7 +333,22 @@ class BaseServiceManager(abc.ABC):
             raise RuntimeError(msg)
 
     def stop(self, timeout: float = 35.0) -> None:
-        """Stop the background service and wait for worker to terminate cleanly."""
+        """Stop the background service and wait for worker processes to exit cleanly."""
+        self_pids = {os.getpid(), os.getppid()}
+        initial_running, initial_pid = self.is_running()
+        tracked_pids: list[int] = []
+        if initial_running and initial_pid is not None and initial_pid not in self_pids:
+            tracked_pids.append(initial_pid)
+            if is_windows():
+                parent = _get_windows_parent_process(initial_pid)
+                if parent is not None:
+                    parent_pid, parent_name = parent
+                    if (
+                        parent_pid not in self_pids
+                        and parent_name.lower() == "aikito.exe"
+                    ):
+                        tracked_pids.append(parent_pid)
+
         stop_path = state_path(self.workspace, WORKER_STOP_STATE, create=True)
         try:
             stop_path.touch()
@@ -261,33 +367,35 @@ class BaseServiceManager(abc.ABC):
             time.sleep(0.2)
             running, pid = self.is_running()
 
-        # If worker is still running after timeout, send SIGTERM or taskkill /f
-        if running and pid is not None:
+        # If worker is still running after timeout, send SIGTERM or taskkill /f /t
+        target_pid = pid if pid is not None else initial_pid
+        if running and target_pid is not None and target_pid not in self_pids:
+            if target_pid not in tracked_pids:
+                tracked_pids.insert(0, target_pid)
             if not is_windows():
                 try:
-                    os.kill(pid, signal.SIGTERM)
+                    os.kill(target_pid, signal.SIGTERM)
                 except OSError:
                     pass
             else:
-                try:
-                    subprocess.run(
-                        ["taskkill", "/f", "/pid", str(pid)],
-                        check=False,
-                        capture_output=True,
-                    )
-                except Exception:
-                    pass
+                _force_kill_pid(target_pid, tree=True)
 
             kill_deadline = time.monotonic() + 5.0
             while running and time.monotonic() < kill_deadline:
                 time.sleep(0.2)
                 running, pid = self.is_running()
 
-            if running and pid is not None and not is_windows():
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
+            if running and target_pid is not None and not is_windows():
+                _force_kill_pid(target_pid)
+
+        # Ensure the worker process (and Windows aikito.exe launcher) has actually exited
+        # after releasing the lifecycle lock so immediate upgrades do not hit file locks.
+        if tracked_pids:
+            still_alive = _wait_for_pids_exit(tracked_pids, timeout=5.0)
+            if still_alive and is_windows():
+                for stale_pid in still_alive:
+                    _force_kill_pid(stale_pid, tree=True)
+                _wait_for_pids_exit(still_alive, timeout=3.0)
 
         try:
             if stop_path.exists():
@@ -637,8 +745,13 @@ class TaskSchedulerServiceManager(BaseServiceManager):
             )
 
     def stop_service(self) -> None:
-        # BaseServiceManager.stop signals graceful termination via WORKER_STOP_STATE.
-        pass
+        # BaseServiceManager.stop signals graceful termination via WORKER_STOP_STATE
+        # and waits for python.exe / aikito.exe to exit; end the scheduled task best-effort.
+        subprocess.run(
+            ["schtasks", "/end", "/tn", self.get_service_name()],
+            capture_output=True,
+            check=False,
+        )
 
 
 class ProcessServiceManager(BaseServiceManager):

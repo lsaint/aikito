@@ -597,10 +597,11 @@ eval "$(aikito completion bash)"
 aikito completion fish > ~/.config/fish/completions/aikito.fish
 ```
 
-**PowerShell** — add one line to your `$PROFILE`:
+**PowerShell** — add these lines to your `$PROFILE`:
 
 ```powershell
-Invoke-Expression (& aikito completion powershell | Out-String)
+$aikitoCompletion = aikito completion powershell 2>$null | Out-String
+if ($aikitoCompletion) { Invoke-Expression $aikitoCompletion }
 ```
 
 

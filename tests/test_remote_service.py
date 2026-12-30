@@ -1151,3 +1151,118 @@ def test_remote_status_summarizes_checkout_results_and_freshness(running):
     assert ("stale; awaiting check" in render_remote_status(status)) == running
     status["project_apply"] = {}
     assert "Checkouts:       Unknown (not checked)" in render_remote_status(status)
+
+
+def test_task_scheduler_stop_service_ends_task(
+    fake_workspace: Path, fake_home: Path
+) -> None:
+    mgr = TaskSchedulerServiceManager(fake_workspace, home=fake_home)
+    with patch("subprocess.run") as mock_run:
+        mock_run.return_value = subprocess.CompletedProcess(args=[], returncode=0)
+        mgr.stop_service()
+    mock_run.assert_called_once_with(
+        ["schtasks", "/end", "/tn", mgr.get_service_name()],
+        capture_output=True,
+        check=False,
+    )
+
+
+def test_service_stop_windows_waits_for_worker_and_aikito_parent(
+    fake_workspace: Path, fake_home: Path
+) -> None:
+    mgr = TaskSchedulerServiceManager(fake_workspace, home=fake_home)
+    worker_pid = 90001
+    parent_pid = 90002
+
+    # First check (initial capture) returns running; after stop_service, lock is released.
+    running_states = iter([(True, worker_pid), (False, None)])
+
+    with (
+        patch.object(mgr, "is_running", side_effect=lambda: next(running_states)),
+        patch.object(mgr, "stop_service"),
+        patch("aikito.workspace.service.is_windows", return_value=True),
+        patch(
+            "aikito.workspace.service._get_windows_parent_process",
+            return_value=(parent_pid, "aikito.exe"),
+        ),
+        patch(
+            "aikito.workspace.service._wait_for_pids_exit", return_value=[]
+        ) as mock_wait,
+        patch("aikito.workspace.service._force_kill_pid") as mock_kill,
+    ):
+        mgr.stop(timeout=5.0)
+
+    mock_wait.assert_called_once_with([worker_pid, parent_pid], timeout=5.0)
+    mock_kill.assert_not_called()
+
+
+def test_service_stop_windows_force_kills_lingering_pids(
+    fake_workspace: Path, fake_home: Path
+) -> None:
+    mgr = TaskSchedulerServiceManager(fake_workspace, home=fake_home)
+    worker_pid = 90001
+    parent_pid = 90002
+
+    running_states = iter([(True, worker_pid), (False, None)])
+
+    with (
+        patch.object(mgr, "is_running", side_effect=lambda: next(running_states)),
+        patch.object(mgr, "stop_service"),
+        patch("aikito.workspace.service.is_windows", return_value=True),
+        patch(
+            "aikito.workspace.service._get_windows_parent_process",
+            return_value=(parent_pid, "cmd.exe"),
+        ),
+        patch(
+            "aikito.workspace.service._wait_for_pids_exit",
+            side_effect=[[worker_pid], []],
+        ) as mock_wait,
+        patch("aikito.workspace.service._force_kill_pid") as mock_kill,
+    ):
+        mgr.stop(timeout=5.0)
+
+    # cmd.exe parent must not be tracked or killed; lingering worker PID is force-killed with tree flag.
+    assert mock_wait.call_args_list[0].args == ([worker_pid],)
+    mock_kill.assert_called_once_with(worker_pid, tree=True)
+    assert mock_wait.call_args_list[1].args == ([worker_pid],)
+
+
+def test_is_pid_alive_windows_checks_exit_code() -> None:
+    import ctypes
+    from types import SimpleNamespace
+
+    from aikito.workspace.worker_lock import _is_pid_alive
+
+    def make_fake_kernel32(exit_code_value: int) -> Any:
+        def get_exit_code(handle: Any, ptr: Any) -> int:
+            ptr._obj.value = exit_code_value
+            return 1
+
+        return SimpleNamespace(
+            OpenProcess=lambda access, inherit, pid: 1234,
+            GetExitCodeProcess=get_exit_code,
+            CloseHandle=lambda handle: 1,
+        )
+
+    fake_ctypes_alive = SimpleNamespace(
+        c_ulong=ctypes.c_ulong,
+        byref=ctypes.byref,
+        windll=SimpleNamespace(kernel32=make_fake_kernel32(259)),  # STILL_ACTIVE
+    )
+    fake_ctypes_exited = SimpleNamespace(
+        c_ulong=ctypes.c_ulong,
+        byref=ctypes.byref,
+        windll=SimpleNamespace(kernel32=make_fake_kernel32(0)),
+    )
+
+    with (
+        patch("aikito.workspace.worker_lock.is_windows", return_value=True),
+        patch.dict(sys.modules, {"ctypes": fake_ctypes_alive}),
+    ):
+        assert _is_pid_alive(99999) is True
+
+    with (
+        patch("aikito.workspace.worker_lock.is_windows", return_value=True),
+        patch.dict(sys.modules, {"ctypes": fake_ctypes_exited}),
+    ):
+        assert _is_pid_alive(99999) is False

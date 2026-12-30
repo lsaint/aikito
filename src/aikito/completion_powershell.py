@@ -41,8 +41,9 @@ def generate_powershell(parser: argparse.ArgumentParser | None = None) -> str:
     return f"""# Aikito shell completion for PowerShell.
 #
 # Installation:
-#   Add the following line to your PowerShell profile ($PROFILE):
-#     Invoke-Expression (& aikito completion powershell | Out-String)
+#   Add the following lines to your PowerShell profile ($PROFILE):
+#     $aikitoCompletion = aikito completion powershell 2>$null | Out-String
+#     if ($aikitoCompletion) {{ Invoke-Expression $aikitoCompletion }}
 #
 #   To view or edit your profile, run:
 #     notepad $PROFILE

@@ -54,7 +54,11 @@ class AikitoCompletionPowerShellTest(unittest.TestCase):
     def test_powershell_profile_install_instructions_included(self) -> None:
         script = generate_powershell()
         self.assertIn(
-            "Invoke-Expression (& aikito completion powershell | Out-String)", script
+            "$aikitoCompletion = aikito completion powershell 2>$null | Out-String",
+            script,
+        )
+        self.assertIn(
+            "if ($aikitoCompletion) { Invoke-Expression $aikitoCompletion }", script
         )
         self.assertIn("$PROFILE", script)
 
