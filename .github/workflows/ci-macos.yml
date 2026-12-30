@@ -6,7 +6,8 @@ on:
 
 jobs:
   macos-smoke-test:
-    runs-on: macos-latest
+    # Avoid macOS arm64 runner capacity constraints on macos-latest.
+    runs-on: macos-15-intel
     env:
       PYTHONPATH: ${{ github.workspace }}/src
     steps:
