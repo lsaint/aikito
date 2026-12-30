@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.68.5] - 2026-12-30
+
+### Changed
+
+- Enriched remote sync auto-commit messages with scoped resource summaries, per-file git status and line-change counts, multi-file rollups (truncating beyond 20 entries), `[backed up]` markers, and `Aikito-Sync-Previous-Revision` trailers without changing the remote protocol.
+
 ## [1.68.4] - 2026-12-30
 
 ### Added
@@ -1390,7 +1396,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   scanning, integrity checks, and automated tests.
 - Added installation and operational documentation for macOS, Linux, and WSL2.
 
-[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.4...HEAD
+[Unreleased]: https://github.com/lsaint/aikito/compare/v1.68.5...HEAD
+[1.68.5]: https://github.com/lsaint/aikito/compare/v1.68.4...v1.68.5
 [1.68.4]: https://github.com/lsaint/aikito/compare/v1.68.3...v1.68.4
 [1.68.3]: https://github.com/lsaint/aikito/compare/v1.68.2...v1.68.3
 [1.68.2]: https://github.com/lsaint/aikito/compare/v1.68.1...v1.68.2
