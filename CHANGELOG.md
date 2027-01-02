@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.69.0] - 2027-01-02
+
+### Added
+
+- Grouped `aikito --help` and `aikito remote --help` subcommands into scenario-based sections with concise `<command>` usage summaries and command help epilogs.
+
+### Changed
+
+- Modularized `aikito.doctor` into the `src/aikito/doctor/` package, decomposed CLI parser and skill transaction hotspots, and decoupled plain diagnostic finding formatting from terminal rendering.
+- Enforced Ruff lint/format and `mypy` static type-checking gates in CI, and split CLI tests into focused command-group suites.
+
+### Fixed
+
+- Hardened `aikito web` against Markdown XSS and unsafe URLs by escaping HTML in codespan rendering, replacing Markdown image rendering with inert text labels, restricting Cloud account links to `http(s)` origins, and enforcing strict `Content-Security-Policy` and `X-Content-Type-Options: nosniff` headers.
+- Fixed file descriptor leaks in background service/worker startup, atomic writes, and log following (including log-rotation reopen recovery), and resolved static type errors across `src/aikito`.
+
 ## [1.68.5] - 2026-12-30
 
 ### Changed
