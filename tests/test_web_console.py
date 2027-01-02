@@ -487,6 +487,105 @@ process.stdout.write(markdown(JSON.parse(process.argv[2]), JSON.parse(process.ar
         self.assertIn("<strong>searchJiraIssuesUsingJql</strong>", rendered)
         self.assertNotIn("<p>| Scenario | MCP Tool |</p>", rendered)
 
+    def test_markdown_escapes_html_in_codespan(self) -> None:
+        rendered = self.render_markdown(
+            "---\n"
+            "snippet: `<img src=x onerror=alert(1)>`\n"
+            "---\n"
+            "Inline `<img src=x onerror=alert(1)>` and `a < b && c > d` and `&amp;`.\n\n"
+            "| Payload |\n"
+            "|---|\n"
+            "| `<script>alert(1)</script>` |\n",
+            {},
+        )
+
+        self.assertNotIn("<img", rendered)
+        self.assertNotIn("<script", rendered)
+        self.assertIn(
+            '<span class="inline-code">&lt;img src=x onerror=alert(1)&gt;</span>',
+            rendered,
+        )
+        self.assertIn(
+            '<span class="inline-code">a &lt; b &amp;&amp; c &gt; d</span>',
+            rendered,
+        )
+        self.assertIn('<span class="inline-code">&amp;amp;</span>', rendered)
+        self.assertIn(
+            '<span class="inline-code">&lt;script&gt;alert(1)&lt;/script&gt;</span>',
+            rendered,
+        )
+
+    def test_markdown_disables_image_elements_and_unsafe_image_urls(self) -> None:
+        rendered = self.render_markdown(
+            "![Tracking](https://evil.test/pixel.png)\n\n"
+            '![<img src=x onerror=1>](javascript:alert(1) "t\\" onclick=\\"1")\n\n'
+            "[![CI](https://img.test/ci.svg)](https://github.com/lsaint/aikito)\n",
+            {},
+        )
+
+        self.assertNotIn("<img", rendered)
+        self.assertNotIn('href="javascript:', rendered)
+        self.assertIn(
+            '<span class="external-link" title="https://evil.test/pixel.png">[Image: Tracking]</span>',
+            rendered,
+        )
+        self.assertIn(
+            '<span class="external-link" title="t&quot; onclick=&quot;1">[Image: &lt;img src=x onerror=1&gt;]</span>',
+            rendered,
+        )
+        self.assertIn(
+            '<a class="external-link" href="https://github.com/lsaint/aikito" title="https://github.com/lsaint/aikito" target="_blank" rel="noopener noreferrer">'
+            '<span class="external-link" title="https://img.test/ci.svg">[Image: CI]</span></a>',
+            rendered,
+        )
+
+    def test_markdown_escapes_fenced_code_blocks_and_raw_html(self) -> None:
+        rendered = self.render_markdown(
+            "<script>alert(1)</script>\n\n"
+            "<svg onload=alert(1)>\n\n"
+            '```html" onclick="alert(1)\n'
+            "<script>alert(1)</script>\n"
+            "```\n",
+            {},
+        )
+
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("<svg", rendered)
+        self.assertNotIn('onclick="alert(1)"', rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertIn("&lt;svg onload=alert(1)&gt;", rendered)
+
+    def test_security_headers_enforce_strict_csp_and_nosniff(self) -> None:
+        (self.web / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+
+        with urllib.request.urlopen(self.base_url + "/") as response:
+            csp = response.headers.get("Content-Security-Policy", "")
+            for directive in (
+                "default-src 'self'",
+                "script-src 'self'",
+                "style-src 'self'",
+                "img-src 'self' data:",
+                "connect-src 'self'",
+                "object-src 'none'",
+                "base-uri 'none'",
+                "frame-ancestors 'none'",
+                "form-action 'self'",
+            ):
+                self.assertIn(directive, csp)
+            self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
+        with urllib.request.urlopen(self.base_url + "/logo.png") as response:
+            self.assertEqual(response.headers.get("Content-Type"), "image/png")
+            self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+
+        with urllib.request.urlopen(self.base_url + "/api/overview") as response:
+            self.assertEqual(
+                response.headers.get("Content-Security-Policy"),
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+            )
+            self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+
     def test_rejects_path_traversal(self) -> None:
         with self.assertRaises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(self.base_url + "/api/skills/../global")
@@ -579,18 +678,44 @@ process.stdout.write(markdown(JSON.parse(process.argv[2]), JSON.parse(process.ar
         spy_remote.assert_not_called()
 
     def test_app_js_syntax_and_overview_reuse(self) -> None:
-        app_js = ROOT / "src" / "aikito" / "web" / "app.js"
+        web_dir = ROOT / "src" / "aikito" / "web"
+        app_js = web_dir / "app.js"
+        resource_access_js = web_dir / "resource-access.js"
+        index_html = web_dir / "index.html"
         source = app_js.read_text(encoding="utf-8")
         self.assertIn('kind === "projects" || kind === "agents"', source)
         self.assertNotIn("const remotePromise = get(", source)
+        for asset in (app_js, resource_access_js, index_html):
+            self.assertNotIn("style=", asset.read_text(encoding="utf-8"))
         if shutil.which("node") is not None:
-            result = subprocess.run(
-                ["node", "--check", str(app_js)],
+            for script_path in (app_js, resource_access_js):
+                result = subprocess.run(
+                    ["node", "--check", str(script_path)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+            safe_url_check = subprocess.run(
+                [
+                    "node",
+                    "-e",
+                    (
+                        'const fs = require("fs");'
+                        'const src = fs.readFileSync(process.argv[1], "utf8");'
+                        'eval(src.split("function loadActiveGrants")[0] + `'
+                        'if (safeAccountUrl("https://cloud.example/") !== "https://cloud.example/account") process.exit(1);'
+                        'if (safeAccountUrl("javascript:alert(1)") !== "") process.exit(2);'
+                        'if (safeAccountUrl("") !== "") process.exit(3);'
+                        "`);"
+                    ),
+                    str(resource_access_js),
+                ],
                 capture_output=True,
                 text=True,
                 check=False,
             )
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(safe_url_check.returncode, 0, safe_url_check.stderr)
 
 
 class WebCommandParserTest(unittest.TestCase):

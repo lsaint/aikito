@@ -97,7 +97,8 @@ All in one workspace: ~/aikito (AIKITO_DIR)
 ```
 
 Prefer a browser view? Run [`aikito web`](docs/cli-reference.md#aikito-web) for
-the local, read-only Console.
+the local Console to browse resources, manage sync settings, and confirm access
+authorizations.
 
 ## Why Aikito
 

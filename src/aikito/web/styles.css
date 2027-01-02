@@ -1041,3 +1041,7 @@ button.approval-btn-dismiss:hover{color:var(--text);border-color:var(--aikito-li
   outline: 2px solid var(--text);
   outline-offset: 1px;
 }
+
+.remote-diagnostics {
+  margin-top: 20px;
+}

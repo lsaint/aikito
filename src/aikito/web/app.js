@@ -95,7 +95,7 @@ marked.use({
   },
   renderer: {
     link({ href, title, text, tokens }) {
-      const targetUrl = href.trim();
+      const targetUrl = String(href ?? "").trim();
       const isHttp = /^https?:\/\//i.test(targetUrl);
       const titleAttr = title ? ` title="${escapeAttribute(title)}"` : (targetUrl ? ` title="${escapeAttribute(targetUrl)}"` : "");
       const content = tokens ? this.parser.parseInline(tokens) : escapeHtml(text);
@@ -104,11 +104,17 @@ marked.use({
       }
       return `<span class="external-link"${titleAttr}>${content}</span>`;
     },
+    image({ href, title, text }) {
+      const targetUrl = String(href ?? "").trim();
+      const altText = String(text ?? "").trim() || targetUrl || "image";
+      const titleAttr = title ? ` title="${escapeAttribute(title)}"` : (targetUrl ? ` title="${escapeAttribute(targetUrl)}"` : "");
+      return `<span class="external-link"${titleAttr}>[Image: ${escapeHtml(altText)}]</span>`;
+    },
     html({ text }) {
       return escapeHtml(text);
     },
     codespan({ text }) {
-      return `<span class="inline-code">${text}</span>`;
+      return `<span class="inline-code">${escapeHtml(text)}</span>`;
     },
     hr() {
       return '<hr class="markdown-divider">';
@@ -308,7 +314,7 @@ async function showRemote(report, remember = true) {
     `;
   }
 
-  bodyHtml += `<details class="project-details" style="margin-top: 20px;"><summary>Technical details &amp; diagnostics</summary>${properties(report)}</details>`;
+  bodyHtml += `<details class="project-details remote-diagnostics"><summary>Technical details &amp; diagnostics</summary>${properties(report)}</details>`;
 
   content.innerHTML = `<div class="title"><h1>Sync</h1><div class="title-meta">${statusBadge}</div></div>${bodyHtml}`;
   addBackButton();

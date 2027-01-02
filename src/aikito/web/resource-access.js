@@ -1,5 +1,11 @@
 /* Online selection is immutable; local clicks only confirm or reject it. */
 
+function safeAccountUrl(origin) {
+  const value = String(origin ?? "").trim();
+  if (!/^https?:\/\//i.test(value)) return "";
+  return value.replace(/\/+$/, "") + "/account";
+}
+
 function loadActiveGrants(origin) {
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -149,12 +155,12 @@ async function showAccess(data, remember = true) {
 
   if (cloudLink) {
     cloudLink.addEventListener("click", (e) => {
-      if (!latestOrigin) e.preventDefault();
+      if (!safeAccountUrl(latestOrigin)) e.preventDefault();
     });
   }
   if (manageCloudBtn) {
     manageCloudBtn.addEventListener("click", (e) => {
-      if (!latestOrigin) e.preventDefault();
+      if (!safeAccountUrl(latestOrigin)) e.preventDefault();
     });
   }
 
@@ -166,9 +172,10 @@ async function showAccess(data, remember = true) {
   }
 
   function renderActiveGrants() {
-    if (latestOrigin) {
-      if (cloudLink) cloudLink.href = latestOrigin + "/account";
-      if (manageCloudBtn) manageCloudBtn.href = latestOrigin + "/account";
+    const accountUrl = safeAccountUrl(latestOrigin);
+    if (accountUrl) {
+      if (cloudLink) cloudLink.href = accountUrl;
+      if (manageCloudBtn) manageCloudBtn.href = accountUrl;
     }
     const localGrants = loadActiveGrants(latestOrigin);
     const grantsMap = new Map();
@@ -252,9 +259,13 @@ async function showAccess(data, remember = true) {
       }
       const actions = document.createElement("div");
       actions.className = "approval-active-actions";
+      const revokeUrl = safeAccountUrl(grant.origin || latestOrigin);
       const revokeLink = document.createElement("a");
       revokeLink.className = "approval-btn-revoke";
-      revokeLink.href = (grant.origin || latestOrigin || "") + "/account";
+      revokeLink.href = revokeUrl || "#";
+      if (!revokeUrl) {
+        revokeLink.addEventListener("click", (e) => e.preventDefault());
+      }
       revokeLink.target = "_blank";
       revokeLink.rel = "noopener noreferrer";
       revokeLink.textContent = "Revoke on Cloud \u2197";

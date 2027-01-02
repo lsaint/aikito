@@ -47,6 +47,28 @@ from .workspace.inspection import (
 )
 
 
+_STATIC_CSP = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
+_JSON_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+_UTF8_CONTENT_TYPES = frozenset(
+    {
+        "application/javascript",
+        "application/x-javascript",
+        "application/json",
+        "image/svg+xml",
+    }
+)
+
+
 @functools.cache
 def _resolve_web_dir() -> Path:
     """Return the path to the bundled web/ package data directory."""
@@ -619,15 +641,20 @@ def make_handler(data: ConsoleData, web_dir: Path) -> type[BaseHTTPRequestHandle
             content_type = (
                 mimetypes.guess_type(target.name)[0] or "application/octet-stream"
             )
+            content_type_header = (
+                f"{content_type}; charset=utf-8"
+                if content_type.startswith("text/")
+                or content_type in _UTF8_CONTENT_TYPES
+                else content_type
+            )
             payload = target.read_bytes()
             try:
                 self.send_response(200)
-                self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+                self.send_header("Content-Type", content_type_header)
                 self.send_header("Content-Length", str(len(payload)))
-                self.send_header(
-                    "Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'"
-                )
+                self.send_header("Content-Security-Policy", _STATIC_CSP)
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(payload)
             except (ConnectionError, BrokenPipeError):
@@ -639,9 +666,7 @@ def make_handler(data: ConsoleData, web_dir: Path) -> type[BaseHTTPRequestHandle
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json; charset=utf-8")
                 self.send_header("Content-Length", str(len(payload)))
-                self.send_header(
-                    "Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'"
-                )
+                self.send_header("Content-Security-Policy", _JSON_CSP)
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()

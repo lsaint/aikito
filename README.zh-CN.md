@@ -91,7 +91,7 @@ Consumers (8): agy · claude · codex · copilot · dsh · grok · opencode · p
 All in one workspace: ~/aikito (AIKITO_DIR)
 ```
 
-偏好浏览器查看？运行 [`aikito web`](docs/cli-reference.md#aikito-web) 打开本地只读 Console。
+偏好浏览器查看？运行 [`aikito web`](docs/cli-reference.md#aikito-web) 打开本地 Console，浏览工作区资源、管理同步连接并确认访问授权。
 
 ## 为什么需要 Aikito？
 
