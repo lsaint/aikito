@@ -2,23 +2,28 @@
 
 from __future__ import annotations
 
-
 import sys
 import time
 import weakref
 
 import pytest
+from test_workspace_reconcile_fetch_scope import RecordingStore
+from workspace_loopback_remote import LoopbackTransport
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_smoke import _workspace
 
+from aikito.skill_state import WorkspaceWriterLock
 from aikito.workspace import reconcile, remote_limits, remote_protocol
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.commit_recovery import recover_pending
 from aikito.workspace.payload import (
     FilePayload,
     MemberPayload,
-    TomlPayload,
-    TreePayload,
-    TreeEntry,
     ResourceDescriptor,
     ResourceMutation,
+    TomlPayload,
+    TreeEntry,
+    TreePayload,
     encode_payload,
     payload_hash,
 )
@@ -31,27 +36,21 @@ from aikito.workspace.reconcile_budget import (
 )
 from aikito.workspace.remote_protocol import (
     commit_envelope_size,
-    mutation_size,
     encode_commit_request,
     encode_fetch_request,
     encode_fetch_response,
+    mutation_size,
 )
 from aikito.workspace.remote_store import (
     CommitOutcomeUnknown,
-    RemoteSnapshot,
     ReceiptCursor,
+    RemoteSnapshot,
     SnapshotExpired,
 )
 from aikito.workspace.remote_wire import build_commit_request
 from aikito.workspace.replica_state import ReplicaState, load_replica_state
 from aikito.workspace.resource_state import REPLICA_STATE
-from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.resources import snapshot_workspace
-from aikito.skill_state import WorkspaceWriterLock
-from test_workspace_reconcile_fetch_scope import RecordingStore
-from workspace_loopback_remote import LoopbackTransport
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_smoke import _workspace
 from aikito.workspace.serialized_remote import SerializedRemoteStore
 
 

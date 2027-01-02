@@ -1,7 +1,7 @@
 """Synchronize canonical Aikito MCP definitions into supported agent configs."""
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from .adapters import (
     get_agy_json_server,

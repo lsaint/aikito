@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+from layout_helpers import write_agents
+
 from aikito.compat import safe_symlink
 from aikito.doctor import (
     check_environment,
@@ -33,7 +35,6 @@ from aikito.project_sync import (
     apply_project_sync_batch,
     build_project_sync_batch,
 )
-from layout_helpers import write_agents
 
 
 def _init_git_repo(path: Path) -> None:

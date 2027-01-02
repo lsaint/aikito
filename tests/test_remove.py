@@ -1,4 +1,3 @@
-from layout_helpers import read_subagents, write_agents
 import io
 import tempfile
 import tomllib
@@ -6,6 +5,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import read_subagents, write_agents
 
 from aikito import cli as AIKITO_CLI
 from aikito.add import add_mcp, add_skill, add_subagent
@@ -780,6 +781,7 @@ class TestAikitoRemoveMCPLifecycle(unittest.TestCase):
 
     def test_remove_mcp_with_sync_removes_from_agent_and_state(self) -> None:
         import json
+
         from aikito.mcp import sync_mcp_configs
         from aikito.mcp.executor import _load_state
 

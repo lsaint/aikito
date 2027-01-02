@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import builtins
 import io
 import json
 import os
@@ -11,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -1266,3 +1267,65 @@ def test_is_pid_alive_windows_checks_exit_code() -> None:
         patch.dict(sys.modules, {"ctypes": fake_ctypes_exited}),
     ):
         assert _is_pid_alive(99999) is False
+
+
+def test_process_service_start_closes_log_file_handle(tmp_path: Path) -> None:
+    from aikito.workspace.service import ProcessServiceManager
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    mgr = ProcessServiceManager(ws, home=tmp_path / "home")
+    captured: list[Any] = []
+
+    def fake_popen(*args: Any, **kwargs: Any) -> Any:
+        captured.append(kwargs["stdout"])
+        assert not kwargs["stdout"].closed
+        return MagicMock()
+
+    with (
+        patch.object(mgr, "get_command", return_value=["aikito", "remote", "worker"]),
+        patch("aikito.workspace.service.subprocess.Popen", side_effect=fake_popen),
+    ):
+        mgr.start_service()
+
+    assert len(captured) == 1
+    assert captured[0].closed
+
+
+def test_follow_log_recovers_from_transient_reopen_error(tmp_path: Path) -> None:
+    from aikito.remote_cli import _follow_log
+
+    log_path = tmp_path / "worker.log"
+    log_path.write_text("initial line\n", encoding="utf-8")
+
+    real_open = builtins.open
+    open_calls = 0
+    sleep_calls = 0
+    out = io.StringIO()
+
+    def flaky_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+        nonlocal open_calls
+        if Path(file) == log_path:
+            open_calls += 1
+            if open_calls == 2:
+                raise OSError("transient rotation race")
+        return real_open(file, *args, **kwargs)
+
+    def fake_sleep(_seconds: float) -> None:
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls == 1:
+            # Truncate file to trigger reopen path.
+            log_path.write_text("rotated\n", encoding="utf-8")
+        elif sleep_calls >= 3:
+            raise KeyboardInterrupt()
+
+    with (
+        patch("builtins.open", side_effect=flaky_open),
+        patch("aikito.remote_cli.time.sleep", side_effect=fake_sleep),
+        patch("sys.stdout", out),
+    ):
+        _follow_log(log_path)
+
+    assert open_calls >= 3
+    assert "rotated" in out.getvalue()

@@ -11,8 +11,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from workspace_store_setup import publish_batch
 
 import aikito.workspace.transactions as transactions
+from aikito.workspace.payload import (
+    PayloadError,
+    ResourceDescriptor,
+    ResourceMutation,
+    encode_payload,
+    payload_hash,
+)
+from aikito.workspace.payload_io import capture_resources
 from aikito.workspace.reconcile import (
     WorkspaceReconcileError,
     apply_reconcile_plan,
@@ -20,24 +29,14 @@ from aikito.workspace.reconcile import (
     run_reconciliation,
 )
 from aikito.workspace.remote import (
-    FilesystemRemote,
     REMOTE_STATE,
     REPLICA_STATE,
+    FilesystemRemote,
     resource_for_id,
 )
+from aikito.workspace.remote_store import SnapshotExpired
 from aikito.workspace.resource_write import ResourceContent, ResourceWrite
 from aikito.workspace.resources import fingerprint_resource, snapshot_workspace
-
-from aikito.workspace.payload import encode_payload
-from aikito.workspace.payload import (
-    ResourceDescriptor,
-    ResourceMutation,
-    PayloadError,
-    payload_hash,
-)
-from aikito.workspace.payload_io import capture_resources
-from aikito.workspace.remote_store import SnapshotExpired
-from workspace_store_setup import publish_batch
 
 
 def _commit(remote, expected, content, writes):

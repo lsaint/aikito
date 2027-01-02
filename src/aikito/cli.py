@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import errno
-from importlib import import_module
 import json
 import os
 import shutil
@@ -17,8 +16,9 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
+from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, List, Optional
+from typing import TYPE_CHECKING, Any
 
 from . import __version__
 from .cli_parser import (
@@ -192,7 +192,7 @@ def get_aikito_dir() -> Path:
     return resolve_workspace(Path.home())
 
 
-def get_agents_dir(home: Optional[Path] = None) -> Path:
+def get_agents_dir(home: Path | None = None) -> Path:
     return (home if home is not None else Path.home()) / ".agents"
 
 
@@ -489,10 +489,10 @@ def sync_project_by_name(
     aikito_dir: Path,
     home: Path,
     project_name: str,
-    project_path: Optional[str] = None,
+    project_path: str | None = None,
     dry_run: bool = False,
     force: bool = False,
-    on_drift: Optional[str] = None,
+    on_drift: str | None = None,
 ) -> bool:
     sync_project = _lazy_attr("sync_project")
 
@@ -1365,7 +1365,7 @@ def cmd_doctor(args: argparse.Namespace) -> None:
 
     use_unicode, use_color = resolve_color_flags(args)
 
-    fixes: List[str] = []
+    fixes: list[str] = []
     if getattr(args, "fix", False):
         fix_actions = run_doctor_fixes(aikito_dir, home)
         fixes.extend(fix_actions)
@@ -1379,7 +1379,7 @@ def cmd_doctor(args: argparse.Namespace) -> None:
     progress_cb = None
     if not getattr(args, "json", False) and sys.stdout.isatty():
 
-        def _progress(stage: Optional[str]) -> None:
+        def _progress(stage: str | None) -> None:
             if stage is not None:
                 if use_color:
                     line = f"Checking \033[36m{stage}...\033[0m"

@@ -9,18 +9,18 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from workspace_memory_remote import InMemoryRemote
+from workspace_store_setup import publish_batch
 
-from aikito.workspace.payload import encode_payload
 from aikito.workspace.payload import (
     FilePayload,
     ResourceDescriptor,
     ResourceMutation,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.remote_store import InvalidContent
 from aikito.workspace.remote_wire import build_commit_request
-from workspace_memory_remote import InMemoryRemote
-from workspace_store_setup import publish_batch
 
 
 def opaque_mutation(identity="opaque/ID:../does-not-name-a-path"):

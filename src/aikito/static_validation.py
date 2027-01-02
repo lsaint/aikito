@@ -483,11 +483,12 @@ def _check_scope_integrity(
 
         # Offline / unbound projects are skipped by check_projects; verify their
         # declared skills statically so CI and offline runs catch missing sources.
+        cached_binding = (
+            project_bindings.get(proj_name) if project_bindings is not None else None
+        )
         binding = (
-            project_bindings[proj_name]
-            if project_bindings is not None
-            and proj_name in project_bindings
-            and project_bindings[proj_name] is not None
+            cached_binding
+            if cached_binding is not None
             else resolve_project_binding(doc, home)
         )
         if not binding.active_entries:

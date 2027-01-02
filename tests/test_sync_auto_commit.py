@@ -5,10 +5,11 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from workspace_store_setup import mutation, publish_batch
+
 from aikito.git_ops import SyncedResourceChange, auto_commit_synced_paths
 from aikito.workspace.reconcile import run_reconciliation
 from aikito.workspace.remote import FilesystemRemote
-from workspace_store_setup import mutation, publish_batch
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -171,7 +172,10 @@ def test_run_reconciliation_auto_commits_only_downloads(tmp_path: Path) -> None:
     assert committed_files == {"memory/notes/remote-note.md"}
     msg = _git(local, "log", "-1", "--format=%B").stdout
     assert msg.startswith("sync(memory): add remote-note\n\n")
-    assert "- A global-memory:notes/remote-note.md (memory/notes/remote-note.md, +1/-0)" in msg
+    assert (
+        "- A global-memory:notes/remote-note.md (memory/notes/remote-note.md, +1/-0)"
+        in msg
+    )
     assert "Aikito-Sync-Revision: 1" in msg
     assert "Aikito-Sync-Previous-Revision" not in msg
 
@@ -307,8 +311,7 @@ def test_auto_commit_formats_single_and_shared_semantic_resources(
     msg2 = _git(repo, "log", "-1", "--format=%B").stdout
     assert msg2.startswith("sync(project/aikito): add skill durable-memory\n\n")
     assert (
-        "- A project-skill:aikito/durable-memory "
-        "(projects/aikito/agent.toml, +1/-1)"
+        "- A project-skill:aikito/durable-memory (projects/aikito/agent.toml, +1/-1)"
     ) in msg2
 
     # Two logical resources sharing the same TOML file omit misleading per-entry line stats.

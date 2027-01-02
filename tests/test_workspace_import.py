@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import io
+import json
 import os
 import tomllib
 from contextlib import redirect_stdout
@@ -15,11 +15,6 @@ import pytest
 from aikito.cli_parser import build_parser
 from aikito.init import init_project, init_workspace
 from aikito.templating import load_template
-from aikito.workspace.transactions import (
-    PathPolicy,
-    WorkspaceCoreError,
-    validate_resource_path,
-)
 from aikito.workspace.importing import (
     WorkspaceImportError,
     apply_import_plan,
@@ -27,8 +22,13 @@ from aikito.workspace.importing import (
     recover_imports,
     run_workspace_import,
 )
-from aikito.workspace.toml_render import render_merged_files
 from aikito.workspace.resources import snapshot_workspace
+from aikito.workspace.toml_render import render_merged_files
+from aikito.workspace.transactions import (
+    PathPolicy,
+    WorkspaceCoreError,
+    validate_resource_path,
+)
 
 
 def test_import_workspace_is_a_public_command() -> None:

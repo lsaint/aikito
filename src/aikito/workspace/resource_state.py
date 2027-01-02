@@ -7,6 +7,7 @@ never requires ID decoding or physical parts.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
@@ -89,7 +90,7 @@ def local_resource_for_id(identity: str, fingerprint: str) -> Resource:
     kind, separator, name = identity.partition(":")
     if not separator or not name or kind not in SYNC_KINDS:
         raise WorkspaceCoreError(f"Unsupported resource ID: {identity}")
-    references = ()
+    references: tuple[str, ...] = ()
     table = ""
     project, _, member = name.partition("/")
     if kind == "project" and "/" in name:
@@ -159,9 +160,10 @@ def decode_resources(raw: object) -> dict[str, Resource]:
         raise WorkspaceCoreError("Invalid resource state")
     resources = {}
     for key, value in raw.items():
-        resource = local_resource_for_id(
-            key, value.get("fingerprint") if isinstance(value, dict) else value
-        )
+        fp_raw = value.get("fingerprint") if isinstance(value, dict) else value
+        if not isinstance(fp_raw, str):
+            raise WorkspaceCoreError(f"Invalid resource fingerprint: {key}")
+        resource = local_resource_for_id(key, fp_raw)
         if isinstance(value, dict):
             mode = value.get("mode_fingerprint")
             if mode is not None:
@@ -188,7 +190,7 @@ def decode_resources(raw: object) -> dict[str, Resource]:
     return resources
 
 
-def encode_resources(resources: dict[str, Resource]) -> dict[str, object]:
+def encode_resources(resources: Mapping[str, Resource]) -> dict[str, object]:
     return {
         key: (
             {

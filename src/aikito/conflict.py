@@ -7,8 +7,8 @@ distinguishing between blocking conflict groups and isolated markers.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 from .compat import safe_relative_path
 

@@ -14,8 +14,12 @@ from typing import Any
 
 if sys.platform != "win32":
     import fcntl
+
+    msvcrt: Any = None
 else:
     import msvcrt
+
+    fcntl: Any = None
 
 from ..compat import is_reparse_point, is_windows, secure_file_permissions
 from .resource_state import WORKER_LOCK_STATE, WORKER_PID_STATE, state_path
@@ -44,7 +48,8 @@ class AutoSyncLifecycleLock:
                 f"Worker lock file is a reparse point or symlink: {self.lock_path}"
             )
 
-        f = open(self.lock_path, "a+", encoding="utf-8")
+        # Lock file handle stays open for the lifetime of the lock until release().
+        f = open(self.lock_path, "a+", encoding="utf-8")  # noqa: SIM115
         try:
             secure_file_permissions(self.lock_path)
             if not is_windows():
@@ -66,13 +71,13 @@ class AutoSyncLifecycleLock:
             f.truncate()
             f.write(f"{os.getpid()}\n")
             f.flush()
-        except Exception:
+        except OSError:
             pass
 
         try:
             self.pid_path.write_text(f"{os.getpid()}\n", encoding="utf-8")
             secure_file_permissions(self.pid_path)
-        except Exception:
+        except OSError:
             pass
 
         self._file = f
@@ -89,13 +94,13 @@ class AutoSyncLifecycleLock:
                 try:
                     f.seek(0)
                     msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-                except Exception:
+                except OSError:
                     pass
         finally:
             try:
                 if self.pid_path.exists():
                     self.pid_path.unlink()
-            except Exception:
+            except OSError:
                 pass
             f.close()
 
@@ -121,7 +126,10 @@ def _is_pid_alive(pid: int) -> bool:
         try:
             import ctypes
 
-            kernel32 = ctypes.windll.kernel32
+            windll = getattr(ctypes, "windll", None)
+            if windll is None:
+                return False
+            kernel32 = windll.kernel32
             handle = kernel32.OpenProcess(
                 0x1000, False, pid
             )  # PROCESS_QUERY_LIMITED_INFORMATION
@@ -156,7 +164,7 @@ def is_worker_running(workspace: Path) -> tuple[bool, int | None]:
             content = pid_path.read_text(encoding="utf-8").strip()
             if content.isdigit():
                 pid = int(content)
-        except Exception:
+        except OSError:
             pass
 
     if pid is None:
@@ -164,38 +172,35 @@ def is_worker_running(workspace: Path) -> tuple[bool, int | None]:
             content = lock_path.read_text(encoding="utf-8").strip()
             if content.isdigit():
                 pid = int(content)
-        except Exception:
+        except OSError:
             pass
 
     try:
-        f = open(lock_path, "a+", encoding="utf-8")
-    except Exception:
+        with open(lock_path, "a+", encoding="utf-8") as f:
+            try:
+                if not is_windows():
+                    fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+                    try:
+                        if pid_path.exists():
+                            pid_path.unlink()
+                    except OSError:
+                        pass
+                    return False, None
+                else:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                    try:
+                        if pid_path.exists():
+                            pid_path.unlink()
+                    except OSError:
+                        pass
+                    return False, None
+            except (BlockingIOError, OSError):
+                return True, pid
+    except OSError:
         if pid is not None and _is_pid_alive(pid):
             return True, pid
         return False, None
-
-    try:
-        if not is_windows():
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(f.fileno(), fcntl.LOCK_UN)
-            try:
-                if pid_path.exists():
-                    pid_path.unlink()
-            except Exception:
-                pass
-            return False, None
-        else:
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-            try:
-                if pid_path.exists():
-                    pid_path.unlink()
-            except Exception:
-                pass
-            return False, None
-    except (BlockingIOError, OSError):
-        return True, pid
-    finally:
-        f.close()

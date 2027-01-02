@@ -51,7 +51,10 @@ def _get_windows_parent_process(pid: int) -> tuple[int, str] | None:
                 ("szExeFile", ctypes.c_wchar * 260),
             ]
 
-        kernel32 = ctypes.windll.kernel32
+        windll = getattr(ctypes, "windll", None)
+        if windll is None:
+            return None
+        kernel32 = windll.kernel32
         kernel32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
         snapshot = kernel32.CreateToolhelp32Snapshot(th32cs_snapprocess, 0)
         if not snapshot or snapshot == invalid_handle_value:
@@ -777,29 +780,28 @@ class ProcessServiceManager(BaseServiceManager):
 
     def start_service(self) -> None:
         log_path = self.get_log_path()
-        log_file = open(log_path, "a", encoding="utf-8")
-
         args = self.get_command()
 
-        if not is_windows():
-            subprocess.Popen(
-                args,
-                stdout=log_file,
-                stderr=log_file,
-                cwd=str(self.workspace),
-                start_new_session=True,
-            )
-        else:
-            detached_flags = getattr(
-                subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200
-            ) | getattr(subprocess, "DETACHED_PROCESS", 0x8)
-            subprocess.Popen(
-                args,
-                stdout=log_file,
-                stderr=log_file,
-                cwd=str(self.workspace),
-                creationflags=detached_flags,
-            )
+        with open(log_path, "a", encoding="utf-8") as log_file:
+            if not is_windows():
+                subprocess.Popen(
+                    args,
+                    stdout=log_file,
+                    stderr=log_file,
+                    cwd=str(self.workspace),
+                    start_new_session=True,
+                )
+            else:
+                detached_flags = getattr(
+                    subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200
+                ) | getattr(subprocess, "DETACHED_PROCESS", 0x8)
+                subprocess.Popen(
+                    args,
+                    stdout=log_file,
+                    stderr=log_file,
+                    cwd=str(self.workspace),
+                    creationflags=detached_flags,
+                )
 
     def stop_service(self) -> None:
         # stop() in BaseServiceManager signals the worker PID directly

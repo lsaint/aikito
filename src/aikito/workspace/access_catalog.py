@@ -7,8 +7,9 @@ from .encrypted_discovery import unlock_encrypted_snapshot
 from .http_transport import https_request, parse_https_store_remote
 from .recipient_keys import fetch_recipient
 from .remote_binding import load_remote_binding
+from .remote_client import BoundRemoteReader
+from .remote_client import open_remote as _open_remote
 from .remote_credentials import resolve_credential
-from .remote_client import BoundRemoteReader, open_remote as _open_remote
 from .remote_wire import _canonical
 from .scoped_export import _collection
 

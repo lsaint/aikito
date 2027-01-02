@@ -9,9 +9,10 @@ from __future__ import annotations
 import hashlib
 import sys
 import tomllib
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
 
 from .agents import is_outdated_claude_code_config
 from .compat import (
@@ -44,10 +45,12 @@ from .plan_observation import (
     combine_observations,
     safe_observe_plan,
 )
+from .project import collect_project_skill_diffs
+from .project_approval import approve_checkouts
 from .project_config import (
     add_candidate_path,
-    resolve_project_binding,
     project_sync_trigger,
+    resolve_project_binding,
 )
 from .skill_plan import (
     CandidatePathCAS,
@@ -66,10 +69,8 @@ from .skill_runtime import (
     replace_canonical_skill_from_project,
 )
 from .skill_state import load_project_skill_state
-from .writer_lock import WorkspaceWriterLock
-from .project import collect_project_skill_diffs
-from .project_approval import approve_checkouts
 from .toml_edit import update_skills_in_toml
+from .writer_lock import WorkspaceWriterLock
 
 ON_DRIFT_POLICIES: tuple[str, ...] = ("fail", "ask", "workspace", "project", "detach")
 COPIED_SKILL_DRIFT_RULES: frozenset[str] = frozenset(
@@ -674,27 +675,27 @@ def _print_batch_blockers(batch: ProjectSyncBatch, project_name: str) -> None:
         elif op.finding and op.finding not in batch.preflight_findings:
             print(f"[ERROR] {op.finding}", file=sys.stderr)
     if batch.instruction_plan is not None:
-        for op in batch.instruction_plan.operations:
-            if op.action == "CONFLICT":
+        for instr_op in batch.instruction_plan.operations:
+            if instr_op.action == "CONFLICT":
                 prefix = (
-                    f"[CONFLICT] {op.resource_name} instructions:"
-                    if op.resource_name
+                    f"[CONFLICT] {instr_op.resource_name} instructions:"
+                    if instr_op.resource_name
                     else "[CONFLICT]"
                 )
-                print(f"{prefix} {op.reason}", file=sys.stderr)
-            elif op.finding and op.finding not in batch.preflight_findings:
-                print(f"[ERROR] {op.finding}", file=sys.stderr)
+                print(f"{prefix} {instr_op.reason}", file=sys.stderr)
+            elif instr_op.finding and instr_op.finding not in batch.preflight_findings:
+                print(f"[ERROR] {instr_op.finding}", file=sys.stderr)
     if batch.memory_plan is not None:
-        for op in batch.memory_plan.operations:
-            if op.action == "CONFLICT":
+        for mem_op in batch.memory_plan.operations:
+            if mem_op.action == "CONFLICT":
                 prefix = (
-                    f"[CONFLICT] {op.resource_name} memory:"
-                    if op.resource_name
+                    f"[CONFLICT] {mem_op.resource_name} memory:"
+                    if mem_op.resource_name
                     else "[CONFLICT]"
                 )
-                print(f"{prefix} {op.reason}", file=sys.stderr)
-            elif op.finding and op.finding not in batch.preflight_findings:
-                print(f"[ERROR] {op.finding}", file=sys.stderr)
+                print(f"{prefix} {mem_op.reason}", file=sys.stderr)
+            elif mem_op.finding and mem_op.finding not in batch.preflight_findings:
+                print(f"[ERROR] {mem_op.finding}", file=sys.stderr)
     if has_copied_drift:
         _print_drift_resolution_hint(project_name)
     print("[ERROR] Project synchronization aborted.", file=sys.stderr)

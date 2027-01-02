@@ -8,26 +8,26 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
+from workspace_http_remote import contract_backends, external_store, http_store
 from workspace_loopback_remote import LoopbackTransport
 from workspace_memory_remote import InMemoryRemote
 from workspace_serialized_attachment import FilesystemSerializedRemote
 from workspace_store_setup import publish_batch
-from workspace_http_remote import contract_backends, external_store, http_store
 
-from aikito.workspace.payload import encode_payload
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.payload import (
     FilePayload,
     MemberPayload,
     ResourceDescriptor,
     ResourceMutation,
     TomlPayload,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_store import InvalidContent, SnapshotExpired
 from aikito.workspace.resources import value_fingerprint
 from aikito.workspace.serialized_remote import SerializedRemoteStore
-from aikito.workspace.canonical_toml import TomlValue
 
 
 @pytest.fixture(

@@ -1,14 +1,14 @@
 """External contract startup and teardown cannot hang the test process."""
 
+import os
 import shlex
 import sys
-import os
 from pathlib import Path
 
 import pytest
 import workspace_http_remote
-from workspace_http_remote import external_store, external_endpoint
 from test_workspace_remote_receipts import request
+from workspace_http_remote import external_endpoint, external_store
 
 from aikito.workspace.http_transport import HTTPTransport
 from aikito.workspace.remote_access import RemoteAccessDenied

@@ -28,9 +28,9 @@ from ..naming import (
     SUBAGENT_NAME_PATTERN,
     is_recognized_workspace,
     validate_memory_name,
-    validate_project_name as _validate_project_name,
     validate_resource_name,
 )
+from ..naming import validate_project_name as _validate_project_name
 from ..project_config import get_project_candidate_paths, project_sync_trigger
 from ..templating import BUNDLED_SKILL_NAMES
 from .layout import (
@@ -478,12 +478,12 @@ class _Scanner:
             if is_windows():
                 executable = logical_executable_metadata(directory) & files.keys()
             else:
-                executable = {
+                executable = frozenset(
                     name
                     for name, path in files.items()
                     if path.lstat().st_mode
                     & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-                }
+                )
         except (OSError, ValueError) as exc:
             self.error(
                 "invalid-skill-mode",
@@ -636,7 +636,7 @@ def _scan_project(scanner: _Scanner, project: Path) -> None:
                 "project-path", f"{name}/{path}", "", part, (f"project:{name}",)
             )
         for skill in skills:
-            references = (f"project:{name}",)
+            references: tuple[str, ...] = (f"project:{name}",)
             if skill not in BUNDLED_SKILL_NAMES:
                 references += (resource_id("skill", skill),)
             scanner.add("project-skill", f"{name}/{skill}", "", part, references)

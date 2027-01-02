@@ -399,7 +399,7 @@ class WorkspaceInspectionContext:
 
     def ensure_mcp_plan(self) -> None:
         """Expose plan construction failures without leaking the plan to callers."""
-        self.mcp_plan
+        _ = self.mcp_plan
 
     def mcp_status(self, spec: Any) -> str:
         """Return the domain's inspection status, preserving per-spec fallback."""

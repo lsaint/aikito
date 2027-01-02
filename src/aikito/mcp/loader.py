@@ -160,9 +160,10 @@ def load_agent_specs(
         args: list[str] = []
         env: dict[str, str] = {}
         if transport == "remote":
-            url = server.get("url")
-            if not isinstance(url, str) or not url:
+            raw_url = server.get("url")
+            if not isinstance(raw_url, str) or not raw_url:
                 raise MCPConfigError(f"Server '{server_name}' requires a URL")
+            url = raw_url
             authentication = _load_basic_token_auth(server_name, server)
             headers = server.get("headers")
             if headers is not None and (

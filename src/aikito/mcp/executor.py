@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +19,8 @@ from .model import (
     MCPExecutionResult,
     MCPFilePlan,
     MCPPlan,
-    _load_state as _load_state,
 )
+from .model import _load_state as _load_state
 
 
 def _atomic_write(path: Path, content: str, secure_permissions: bool = False) -> None:
@@ -49,7 +49,7 @@ def _save_state(home: Path, state: dict[str, Any]) -> None:
 def _backup_config(home: Path, spec: AgentSpec) -> Path | None:
     if not spec.config_path.exists():
         return None
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     backup = home / BACKUP_DIR / spec.agent / f"{timestamp}-{spec.config_path.name}"
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(spec.config_path, backup)
@@ -60,7 +60,7 @@ def _backup_file_plan(home: Path, file_plan: MCPFilePlan) -> Path | None:
     if not file_plan.path.exists():
         return None
     agent = file_plan.operations[0].target.agent if file_plan.operations else "common"
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     backup = home / BACKUP_DIR / agent / f"{timestamp}-{file_plan.path.name}"
     backup.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(file_plan.path, backup)
@@ -112,9 +112,9 @@ def execute_mcp_plan(
         if not op.is_authorized:
             continue
         if op.action in ("NOOP", "CREATE", "UPDATE") and op.state_transition:
-            state_key, fp = op.state_transition
+            state_key, fingerprint = op.state_transition
             new_entries[state_key] = {
-                "fingerprint": fp,
+                "fingerprint": fingerprint,
                 "config_path": str(op.target.path),
                 "target_name": op.target.target_name,
             }
@@ -166,7 +166,7 @@ def execute_mcp_plan(
             if state_tmp and state_tmp.exists():
                 try:
                     state_tmp.unlink()
-                except Exception:
+                except OSError:
                     pass
             output(f"[ERROR] Failed to update state file: {exc}")
             return MCPExecutionResult(
@@ -230,12 +230,12 @@ def execute_mcp_plan(
         for _f, bk in backups_created:
             try:
                 bk.unlink(missing_ok=True)
-            except Exception:
+            except OSError:
                 pass
         if state_tmp and state_tmp.exists():
             try:
                 state_tmp.unlink()
-            except Exception:
+            except OSError:
                 pass
         return MCPExecutionResult(
             success=False,
@@ -312,7 +312,7 @@ def execute_mcp_plan(
                 else:
                     try:
                         c_bk.unlink(missing_ok=True)
-                    except Exception:
+                    except OSError:
                         pass
         return all_succeeded, retained_backups, warnings
 
@@ -320,14 +320,14 @@ def execute_mcp_plan(
         if state_tmp and state_tmp.exists():
             try:
                 state_tmp.unlink()
-            except Exception:
+            except OSError:
                 pass
         rb_success, retained_bks, rb_warnings = _rollback()
         for _f, bk in backups_created:
             if bk not in retained_bks:
                 try:
                     bk.unlink(missing_ok=True)
-                except Exception:
+                except OSError:
                     pass
         return MCPExecutionResult(
             success=False,
@@ -355,14 +355,14 @@ def execute_mcp_plan(
         if state_tmp and state_tmp.exists():
             try:
                 state_tmp.unlink()
-            except Exception:
+            except OSError:
                 pass
         rb_success, retained_bks, rb_warnings = _rollback()
         for _f, bk in backups_created:
             if bk not in retained_bks:
                 try:
                     bk.unlink(missing_ok=True)
-                except Exception:
+                except OSError:
                     pass
         return MCPExecutionResult(
             success=False,
@@ -380,7 +380,7 @@ def execute_mcp_plan(
 
     # 7. Success! Output sync logs
     for fp, bk in committed:
-        first_spec = True
+        show_backup = True
         for op in fp.operations:
             if op.is_authorized and op.action in ("CREATE", "UPDATE", "REMOVE"):
                 action_str = (
@@ -389,9 +389,9 @@ def execute_mcp_plan(
                 output(
                     f"[SYNC] {op.target.agent}/{op.target.logical_identity}: {action_str} {fp.path}"
                 )
-                if first_spec and bk:
+                if show_backup and bk:
                     output(f"[BACKUP] {bk}")
-                    first_spec = False
+                    show_backup = False
                 if op.spec and op.spec.auth_command:
                     output(
                         f"[AUTH] aikito auth mcp {op.target.agent} {op.target.logical_identity}"

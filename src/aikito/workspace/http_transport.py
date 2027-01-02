@@ -76,6 +76,8 @@ def open_https_connection(
     connection_cls: type[http.client.HTTPSConnection] | None = None,
 ) -> http.client.HTTPSConnection:
     """Open an HTTPSConnection with TLS defaults and debug logging disabled."""
+    if not endpoint.hostname:
+        raise ValueError("HTTPS endpoint is missing a hostname")
     factory = http.client.HTTPSConnection if connection_cls is None else connection_cls
     connection = factory(
         endpoint.hostname,
@@ -230,6 +232,8 @@ class HTTPTransport:
             raise TypeError("HTTP transport requires bytes")
         if len(request) > remote_limits.MAX_REMOTE_REQUEST_BYTES:
             raise ValueError("HTTP request exceeds the remote request size limit")
+        if not self._host:
+            raise ValueError("HTTP transport is missing a hostname")
         connection_type = (
             http.client.HTTPSConnection if self._secure else http.client.HTTPConnection
         )

@@ -3,25 +3,24 @@
 from dataclasses import replace
 
 import pytest
+from test_workspace_remote_receipts import mutation, request
+from workspace_loopback_remote import LoopbackTransport
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_smoke import _workspace
 
-from aikito.workspace import reconcile
-from aikito.workspace import remote_limits
+from aikito.skill_state import WorkspaceWriterLock
+from aikito.workspace import reconcile, remote_limits
+from aikito.workspace.commit_recovery import recover_pending
+from aikito.workspace.payload import ResourceMutation
+from aikito.workspace.pending_commit import PendingCommitStore
 from aikito.workspace.remote_protocol import (
     encode_commit_request as encode_protocol_request,
 )
-from aikito.workspace.serialized_remote import SerializedRemoteStore
-from workspace_loopback_remote import LoopbackTransport
-from aikito.workspace.payload import ResourceMutation
-from aikito.workspace.commit_recovery import recover_pending
-from aikito.workspace.pending_commit import PendingCommitStore
 from aikito.workspace.remote_store import CommitOutcomeUnknown, StoreUnavailable
+from aikito.workspace.remote_wire import encode_commit_request
 from aikito.workspace.replica_state import load_replica_state
 from aikito.workspace.resource_state import PENDING_COMMIT_STATE
-from aikito.workspace.remote_wire import encode_commit_request
-from aikito.skill_state import WorkspaceWriterLock
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_smoke import _workspace
-from test_workspace_remote_receipts import mutation, request
+from aikito.workspace.serialized_remote import SerializedRemoteStore
 
 
 @pytest.fixture

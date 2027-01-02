@@ -7,12 +7,10 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
-from typing import List, NamedTuple, Optional
+from typing import NamedTuple
 
-from .naming import (
-    NAME_PATTERN as NAME_PATTERN,
-    validate_memory_name as validate_memory_name,
-)
+from .naming import NAME_PATTERN as NAME_PATTERN
+from .naming import validate_memory_name as validate_memory_name
 
 
 class MemoryFileItem:
@@ -48,7 +46,7 @@ class RenameResult(NamedTuple):
     scope: str
     old_stem: str
     new_stem: str
-    refactored_notes: List[Path]
+    refactored_notes: list[Path]
 
 
 class InboundReference(NamedTuple):
@@ -61,7 +59,7 @@ class RemoveResult(NamedTuple):
     deleted_path: Path
     scope: str
     stem: str
-    inbound_references: List[InboundReference]
+    inbound_references: list[InboundReference]
 
 
 def extract_note_title(note_path: Path) -> str:
@@ -86,8 +84,8 @@ def extract_note_title(note_path: Path) -> str:
 
 
 def find_memory_files(
-    aikito_dir: Path, project: Optional[str] = None
-) -> List[MemoryFileItem]:
+    aikito_dir: Path, project: str | None = None
+) -> list[MemoryFileItem]:
     items = []
 
     # 1. Global memory
@@ -129,7 +127,7 @@ def find_memory_files(
 
 
 def ensure_safe_path(
-    target_path: Path, allowed_roots: List[Path], resource_label: str
+    target_path: Path, allowed_roots: list[Path], resource_label: str
 ) -> Path:
     resolved_path = target_path.resolve()
     resolved_roots = [r.resolve() for r in allowed_roots]
@@ -156,7 +154,7 @@ def ensure_safe_path(
 
 
 def resolve_memory_target(
-    aikito_dir: Path, target: str, project: Optional[str] = None
+    aikito_dir: Path, target: str, project: str | None = None
 ) -> Path:
     target_raw = target.strip()
     if target_raw.endswith("…"):
@@ -217,7 +215,7 @@ def resolve_memory_target(
 
 
 def resolve_memory_target_for_command(
-    aikito_dir: Path, target: str, operation: str, project: Optional[str] = None
+    aikito_dir: Path, target: str, operation: str, project: str | None = None
 ) -> Path:
     try:
         return resolve_memory_target(aikito_dir, target, project=project)
@@ -303,7 +301,7 @@ def rename_memory_note(
 
     # 2. Refactor inbound wikilinks in notes within the same scope
     scope_notes_dir = scope_dir / "notes"
-    refactored_notes: List[Path] = []
+    refactored_notes: list[Path] = []
     if scope_notes_dir.is_dir():
         for note_file in sorted(scope_notes_dir.glob("*.md")):
             try:
@@ -340,7 +338,7 @@ def remove_memory_note(aikito_dir: Path, target: str | Path) -> RemoveResult:
 
     # 1. Scan inbound references within the same scope before deletion
     scope_notes_dir = scope_dir / "notes"
-    inbound_references: List[InboundReference] = []
+    inbound_references: list[InboundReference] = []
     if scope_notes_dir.is_dir():
         for note_file in sorted(scope_notes_dir.glob("*.md")):
             if note_file.resolve() == target_path.resolve():

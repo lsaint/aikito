@@ -5,12 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from aikito.workspace.reconcile import build_reconcile_plan, run_reconciliation
-from aikito.workspace.remote import FilesystemRemote
 from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
 from workspace_remote_store_smoke import StoreFacade
+
+from aikito.workspace.reconcile import build_reconcile_plan, run_reconciliation
+from aikito.workspace.remote import FilesystemRemote
 
 
 class RecordingStore(StoreFacade):

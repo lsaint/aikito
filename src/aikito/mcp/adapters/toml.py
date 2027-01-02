@@ -4,8 +4,8 @@ import json
 import tomllib
 from typing import Any
 
-from ..model import MCPConfigError
 from ...toml_edit import remove_table, table_subtree_span
+from ..model import MCPConfigError
 
 
 def _load_toml_document(text: str) -> dict[str, Any]:

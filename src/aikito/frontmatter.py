@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any, Dict, List, Optional, Tuple
 from collections.abc import Collection
+from typing import Any
 
 
 def _split_markdown_frontmatter(
     content: str,
-) -> Optional[Tuple[str, str, str]]:
+) -> tuple[str, str, str] | None:
     """Split markdown content into (bom, frontmatter_text, body_text).
 
     Frontmatter must begin with a standalone '---' line and end with a standalone '---' line.
@@ -66,7 +66,7 @@ def _parse_yaml_value(val_str: str) -> Any:
             inner = val_str[1:-1].strip()
             if not inner:
                 return {}
-            res: Dict[str, Any] = {}
+            res: dict[str, Any] = {}
             for pair in inner.split(","):
                 if ":" in pair:
                     pk, pv = pair.split(":", 1)
@@ -83,7 +83,7 @@ def _parse_yaml_value(val_str: str) -> Any:
 
 def _parse_markdown_frontmatter(
     content: str, *, platform_names: Collection[str] = ()
-) -> Tuple[Dict[str, Any], str]:
+) -> tuple[dict[str, Any], str]:
     split_res = _split_markdown_frontmatter(content)
     if not split_res:
         split_res = _split_markdown_frontmatter(content.strip())
@@ -92,7 +92,7 @@ def _parse_markdown_frontmatter(
 
     _, frontmatter_raw, body = split_res
 
-    meta: Dict[str, Any] = {}
+    meta: dict[str, Any] = {}
     lines = frontmatter_raw.splitlines()
     i = 0
     while i < len(lines):
@@ -115,7 +115,7 @@ def _parse_markdown_frontmatter(
                 i += 1
             else:
                 i += 1
-                child_lines: List[str] = []
+                child_lines: list[str] = []
                 while i < len(lines):
                     next_line = lines[i]
                     if next_line.strip() == "":
@@ -141,14 +141,14 @@ def _parse_markdown_frontmatter(
                 elif not non_empty:
                     meta[key] = ""
                 elif key in platform_names and any(":" in c for c in non_empty):
-                    sub_dict: Dict[str, Any] = {}
+                    sub_dict: dict[str, Any] = {}
                     for c in non_empty:
                         if ":" in c:
                             sub_k, sub_v = c.split(":", 1)
                             sub_dict[sub_k.strip()] = _parse_yaml_value(sub_v)
                     meta[key] = sub_dict
                 elif any(c.strip().startswith("- ") for c in non_empty):
-                    items: List[Any] = []
+                    items: list[Any] = []
                     for c in non_empty:
                         s = c.strip()
                         if s.startswith("- "):
@@ -183,7 +183,7 @@ def _format_yaml_scalar(val: str) -> str:
     return val
 
 
-def _update_markdown_frontmatter(content: str, updates: Dict[str, str]) -> str:
+def _update_markdown_frontmatter(content: str, updates: dict[str, str]) -> str:
     """Targetedly update specific keys in markdown frontmatter while preserving all other keys,
     comments, formatting, and body.
     """
@@ -200,7 +200,7 @@ def _update_markdown_frontmatter(content: str, updates: Dict[str, str]) -> str:
     fm_lines = frontmatter_raw.splitlines()
     remaining_updates = dict(updates)
 
-    new_lines: List[str] = []
+    new_lines: list[str] = []
     i = 0
     while i < len(fm_lines):
         line = fm_lines[i]

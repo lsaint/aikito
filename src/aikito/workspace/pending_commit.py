@@ -18,6 +18,7 @@ from pathlib import Path
 
 from ..config import get_inbox_path
 from ..writer_lock import WorkspaceWriterLock
+from .payload import ResourceDescriptor
 from .remote_store import (
     DEFINITE_REJECTIONS,
     CommitRequest,
@@ -26,8 +27,8 @@ from .remote_store import (
     ReceiptCursor,
     StoreError,
 )
+from .remote_wire import _canonical as _wire_canonical
 from .remote_wire import (
-    _canonical as _wire_canonical,
     decode_base64,
     decode_commit_request,
     decode_state_json,
@@ -191,7 +192,9 @@ class PendingCommit:
         ) as exc:
             raise PendingCommitError("Invalid pending commit state") from exc
 
-    def completed_by(self, state: ReplicaState) -> bool:
+    def completed_by(self, state: ReplicaState | None) -> bool:
+        if state is None:
+            return False
         request = self.request
         return (
             state.sync_id == request.expected.sync_id
@@ -293,6 +296,8 @@ class PendingCommitStore:
                 raise PendingCommitError("Pending commit changed before completion")
             current, before = load_replica_state(self.local)
             validate_commit_result(pending.request, result)
+            if current is None:
+                raise PendingCommitError("Missing replica state before completion")
             if pending.completed_by(current):
                 return current
             if (
@@ -318,6 +323,7 @@ class PendingCommitStore:
                 raise PendingCommitError(
                     "Completion changed pairing outside the safe resource scope"
                 )
+            confirmations: list[tuple[str, ResourceDescriptor | None]]
             if pending.vault_id is not None:
                 if (
                     confirmed_resources is None
@@ -327,12 +333,12 @@ class PendingCommitStore:
                     raise PendingCommitError(
                         "Encrypted completion requires authenticated logical resources"
                     )
-                confirmations = confirmed_resources.items()
+                confirmations = list(confirmed_resources.items())
             else:
-                confirmations = (
+                confirmations = [
                     (mutation.id, mutation.after)
                     for mutation in pending.request.mutations
-                )
+                ]
             for identity, after in confirmations:
                 resource = state.base.get(identity)
                 if (after is None and resource is not None) or (

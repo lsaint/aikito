@@ -1,12 +1,13 @@
 """Unit tests for project_sync orchestration, preflight, and batch execution."""
 
 from __future__ import annotations
-from layout_helpers import write_agents
 
 import tempfile
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
+
+from layout_helpers import write_agents
 
 from aikito.instructions import InstructionExecutionResult
 from aikito.memory_runtime import MemoryExecutionResult

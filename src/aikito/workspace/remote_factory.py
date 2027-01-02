@@ -33,10 +33,8 @@ from .remote_binding import (
     remove_remote_binding,
     save_remote_binding,
 )
-from .remote_client import (
-    BoundRemoteReader as BoundRemoteReader,
-    open_remote as _open_remote,
-)
+from .remote_client import BoundRemoteReader as BoundRemoteReader
+from .remote_client import open_remote as _open_remote
 from .remote_credentials import resolve_credential as resolve_credential
 from .remote_format import FORMAT_RESOURCE_ID, require_encrypted_snapshot
 from .remote_store import (
@@ -101,6 +99,7 @@ def bind_remote(
 
     status = "bound"
     recovered_vault = None
+    recovered_code: str | None = None
     store = DeviceKeyStore(home=home, workspace=workspace)
 
     if FORMAT_RESOURCE_ID not in snapshot.resources:
@@ -125,6 +124,7 @@ def bind_remote(
             recovered_vault = recover_vault(
                 header_data, snapshot.sync_id, decode_recovery_code(code)
             )
+            recovered_code = code
             status = "recovered"
 
     with WorkspaceWriterLock(home):
@@ -139,10 +139,10 @@ def bind_remote(
             raise StoreIdentityMismatch(
                 "Synchronization identity changed at the pinned endpoint"
             )
-        if recovered_vault is not None:
+        if recovered_vault is not None and recovered_code is not None:
             save_recovery_code(
                 snapshot.sync_id,
-                code,
+                recovered_code,
                 home=home,
                 workspace=workspace,
                 endpoint=endpoint,

@@ -22,9 +22,9 @@ from .project_config import (
     project_sync_trigger,
 )
 from .project_sync import apply_project_sync_batch, build_project_sync_batch
-from .writer_lock import WorkspaceWriterLock
 from .workspace.resource_state import PENDING_COMMIT_STATE, state_path
 from .workspace.transactions import has_pending
+from .writer_lock import WorkspaceWriterLock
 
 
 @dataclass(frozen=True)

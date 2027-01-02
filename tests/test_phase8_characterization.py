@@ -11,12 +11,13 @@ Freezes baseline behavior in Aikito 1.48.0 prior to Phase 8 convergence:
 """
 
 from __future__ import annotations
-from layout_helpers import replace_subagent_body, write_agents, write_subagents
 
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import replace_subagent_body, write_agents, write_subagents
 
 import aikito
 from aikito.adopt import (

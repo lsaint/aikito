@@ -46,7 +46,6 @@ from .workspace.inspection import (
     create_inspection_context,
 )
 
-
 _STATIC_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
@@ -494,7 +493,8 @@ def make_handler(data: ConsoleData, web_dir: Path) -> type[BaseHTTPRequestHandle
                     self.close_connection = True
 
         def _local_request(self, mutation: bool = False) -> bool:
-            authority = f"127.0.0.1:{self.server.server_port}"
+            server_port = getattr(self.server, "server_port", 0)
+            authority = f"127.0.0.1:{server_port}"
             origin = f"http://{authority}"
             return (
                 self.headers.get_all("Host") == [authority]

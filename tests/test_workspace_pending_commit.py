@@ -9,26 +9,26 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from test_workspace_remote_receipt_crashes import SimulatedCrash
+from test_workspace_remote_receipts import mutation, request, resolve
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_smoke import _workspace
 
 from aikito.workspace import transactions
+from aikito.workspace.commit_recovery import recover_pending
 from aikito.workspace.pending_commit import (
     PendingCommitError,
     PendingCommitStore,
 )
+from aikito.workspace.reconcile import WorkspaceReconcileError, build_reconcile_plan
+from aikito.workspace.remote_store import InvalidContent, QuotaExceeded, SnapshotExpired
+from aikito.workspace.remote_wire import encode_commit_request
 from aikito.workspace.replica_state import ReplicaState, load_replica_state
 from aikito.workspace.resource_state import (
     PENDING_COMMIT_STATE,
     REPLICA_STATE,
     local_resource_for_id,
 )
-from aikito.workspace.commit_recovery import recover_pending
-from aikito.workspace.remote_store import InvalidContent, QuotaExceeded, SnapshotExpired
-from aikito.workspace.remote_wire import encode_commit_request
-from aikito.workspace.reconcile import WorkspaceReconcileError, build_reconcile_plan
-from test_workspace_remote_receipts import mutation, request, resolve
-from test_workspace_remote_receipt_crashes import SimulatedCrash
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_smoke import _workspace
 
 
 @pytest.fixture

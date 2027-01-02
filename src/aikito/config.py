@@ -9,7 +9,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 DEFAULT_STALE_MEMORY_DAYS = 30
 DEFAULT_INBOX_PATH = "inbox"
@@ -38,7 +38,7 @@ class AikitoConfig:
     update: UpdateConfig = field(default_factory=UpdateConfig)
 
 
-def get_workspace_config_path(aikito_dir: Path) -> Optional[Path]:
+def get_workspace_config_path(aikito_dir: Path) -> Path | None:
     """
     Return path to workspace configuration file (config.toml),
     or None if it does not exist.

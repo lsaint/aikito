@@ -23,7 +23,7 @@ from ..compat import (
 from ..writer_lock import WorkspaceWriterLock
 from .http_transport import https_request, validate_endpoint
 from .remote_wire import _canonical, decode_state_json
-from .scoped_export import _recipient, _publish
+from .scoped_export import _publish, _recipient
 
 RECIPIENT_PATH = "/v1/keys/recipient"
 _LIMIT = 4096

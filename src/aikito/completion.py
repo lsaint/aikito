@@ -14,28 +14,25 @@ import argparse
 import os
 import tomllib
 from pathlib import Path
-from typing import List
-
 
 from .completion_powershell import generate_powershell as generate_powershell
 from .completion_schema import (
     COMPLETION_CANDIDATE_CATEGORIES as COMPLETION_CANDIDATE_CATEGORIES,
-    extract_cli_schema as extract_cli_schema,
-    flatten_cli_schema,
-    get_cli_schema as _get_schema,
 )
+from .completion_schema import extract_cli_schema as extract_cli_schema
+from .completion_schema import flatten_cli_schema
+from .completion_schema import get_cli_schema as _get_schema
 from .config import get_inbox_path
 from .inbox import find_inbox_files
 from .memory import find_memory_files
 from .project_config import resolve_project_binding
-
 
 # ---------------------------------------------------------------------------
 # Dynamic candidate helpers
 # ---------------------------------------------------------------------------
 
 
-def list_projects(aikito_dir: Path) -> List[str]:
+def list_projects(aikito_dir: Path) -> list[str]:
     """Return sorted list of project names found in <aikito_dir>/projects/."""
     projects_dir = aikito_dir / "projects"
     if not projects_dir.is_dir():
@@ -47,7 +44,7 @@ def list_projects(aikito_dir: Path) -> List[str]:
     )
 
 
-def list_skills(aikito_dir: Path) -> List[str]:
+def list_skills(aikito_dir: Path) -> list[str]:
     """Return sorted list of skill names collected from workspace and project configs."""
     from .status import collect_skills_rows
 
@@ -55,7 +52,7 @@ def list_skills(aikito_dir: Path) -> List[str]:
     return sorted(set(r.skill_name for r in rows))
 
 
-def list_subagents(aikito_dir: Path) -> List[str]:
+def list_subagents(aikito_dir: Path) -> list[str]:
     """Return sorted names of canonical subagent Markdown files."""
     names: set[str] = set()
     subagents_dir = aikito_dir / "subagents"
@@ -66,7 +63,7 @@ def list_subagents(aikito_dir: Path) -> List[str]:
     return sorted(names)
 
 
-def list_mcps(aikito_dir: Path) -> List[str]:
+def list_mcps(aikito_dir: Path) -> list[str]:
     """Return sorted list of MCP server names defined in mcps/*.toml."""
     mcps_dir = aikito_dir / "mcps"
     names: set[str] = set()
@@ -77,7 +74,7 @@ def list_mcps(aikito_dir: Path) -> List[str]:
     return sorted(names)
 
 
-def list_memories(aikito_dir: Path) -> List[str]:
+def list_memories(aikito_dir: Path) -> list[str]:
     """Return sorted list of memory identifiers (stem, short_identifier, full_identifier)."""
     items = find_memory_files(aikito_dir)
     cands: set[str] = set()
@@ -88,7 +85,7 @@ def list_memories(aikito_dir: Path) -> List[str]:
     return sorted(cands)
 
 
-def list_memory_completions(aikito_dir: Path) -> List[str]:
+def list_memory_completions(aikito_dir: Path) -> list[str]:
     """Return one scoped identifier per memory note for shell completion.
 
     Always keep the project or ``global`` prefix so Tab can filter by scope.
@@ -112,7 +109,7 @@ def list_memory_completions(aikito_dir: Path) -> List[str]:
     return sorted(set(completions))
 
 
-def list_inbox_completions(aikito_dir: Path) -> List[str]:
+def list_inbox_completions(aikito_dir: Path) -> list[str]:
     """Return candidates for inbox notes."""
     inbox_dir = get_inbox_path(aikito_dir)
     files = find_inbox_files(inbox_dir)
@@ -127,7 +124,7 @@ def list_inbox_completions(aikito_dir: Path) -> List[str]:
     return sorted(set(completions))
 
 
-def _registered_search_roots(aikito_dir: Path) -> List[Path]:
+def _registered_search_roots(aikito_dir: Path) -> list[Path]:
     """Return existing workspace and registered project roots without duplicates."""
     roots = [aikito_dir.resolve()]
     projects_dir = aikito_dir / "projects"
@@ -144,7 +141,7 @@ def _registered_search_roots(aikito_dir: Path) -> List[Path]:
     return roots
 
 
-def list_paths(aikito_dir: Path, prefix: str) -> List[str]:
+def list_paths(aikito_dir: Path, prefix: str) -> list[str]:
     """Find basename-prefix matches below registered projects and the workspace."""
     prefix = prefix.strip()
     if not prefix or "/" in prefix:
@@ -179,7 +176,7 @@ def list_paths(aikito_dir: Path, prefix: str) -> List[str]:
 
 def get_candidates(
     category: str, aikito_dir: Path, query: str | None = None
-) -> List[str]:
+) -> list[str]:
     """Dispatch to the correct candidate lister by category name."""
     dispatch = {
         "projects": list_projects,

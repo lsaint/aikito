@@ -9,11 +9,12 @@ Verifies:
 """
 
 from __future__ import annotations
-from layout_helpers import write_agents, write_subagents
 
 import tempfile
 import unittest
 from pathlib import Path
+
+from layout_helpers import write_agents, write_subagents
 
 from aikito.subagent import (
     SubagentConfigError,

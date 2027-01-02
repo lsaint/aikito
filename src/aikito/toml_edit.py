@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from datetime import date, time
-from typing import Any, List
+from typing import Any
 
 
 def format_toml_key(key: str) -> str:
@@ -275,9 +275,9 @@ def _scan(text: str) -> list[_Line]:
                     if not rest.strip() or rest.lstrip().startswith("#"):
                         kind = "array-header" if is_array else "header"
             elif k < ln and line[k] != "#":
-                parsed = _parse_segments(line, k, "=")
-                if parsed is not None:
-                    path, eq_at = parsed
+                parsed_assign = _parse_segments(line, k, "=")
+                if parsed_assign is not None:
+                    path, eq_at = parsed_assign
                     kind = "assign"
                     eq = pos + eq_at
         in_str: str | None = None
@@ -451,7 +451,7 @@ def remove_table(text: str, path: tuple[str, ...]) -> str | None:
     return suffix
 
 
-def _format_skills_array(skills: List[str]) -> str:
+def _format_skills_array(skills: list[str]) -> str:
     """Format skills array in standard clean multi-line TOML format."""
     if not skills:
         return "skills = []"
@@ -459,7 +459,7 @@ def _format_skills_array(skills: List[str]) -> str:
     return f"skills = [\n{items_str}\n]"
 
 
-def update_skills_in_toml(original_text: str, new_skills: List[str]) -> str:
+def update_skills_in_toml(original_text: str, new_skills: list[str]) -> str:
     """
     Update the top-level 'skills' array in TOML content while preserving all other keys,
     nested tables ([table]), comments, whitespace, and formatting intact.

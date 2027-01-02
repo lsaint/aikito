@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
-import sys
+import tomllib
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Container, Sequence
 
 from .agents import AgentRegistry, Target, check_target_availability, resolve_targets
 from .compat import is_same_target_location
@@ -22,11 +22,6 @@ from .link import (
     plan_link_target,
 )
 from .plan_observation import PlanObservation, PlanOperationView
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 
 def load_global_skills_list(aikito_dir: Path) -> tuple[str, ...]:
@@ -393,7 +388,7 @@ def plan_global_skills(
     home: Path,
     *,
     dry_run: bool = False,
-    refreshed_bundled: Container[str] | None = None,
+    refreshed_bundled: Iterable[str] | None = None,
 ) -> GlobalSkillBatchPlan:
     """Pure planning function producing GlobalSkillBatchPlan from a GlobalSkillBatch."""
     refreshed = set(refreshed_bundled or ())

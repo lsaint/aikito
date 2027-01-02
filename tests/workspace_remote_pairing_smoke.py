@@ -11,10 +11,11 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from aikito.workspace.remote_protocol import RemoteProtocolHandler
-from aikito.workspace.resource_state import REMOTE_BINDING_STATE
 from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
+
+from aikito.workspace.remote_protocol import RemoteProtocolHandler
+from aikito.workspace.resource_state import REMOTE_BINDING_STATE
 
 
 def main(base):

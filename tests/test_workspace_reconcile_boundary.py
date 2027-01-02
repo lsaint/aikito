@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
+from workspace_reconcile_backend import FilesystemBackend, files
+from workspace_reconcile_smoke import _workspace
 
 from aikito.workspace.reconcile import WorkspaceReconcileError
 from aikito.workspace.remote import (
@@ -15,8 +17,6 @@ from aikito.workspace.remote import (
 )
 from aikito.workspace.resources import SKILL_FINGERPRINT_SCHEME
 from aikito.workspace.transactions import WorkspaceCoreError
-from workspace_reconcile_backend import FilesystemBackend, files
-from workspace_reconcile_smoke import _workspace
 
 
 @pytest.mark.parametrize("target", ["center", "replica"])

@@ -9,10 +9,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from test_workspace_reconcile_resources import pair as replica_pair
+from test_workspace_reconcile_resources import round_trip, write
 
 from aikito.workspace.reconcile import WorkspaceReconcileError, build_reconcile_plan
-from aikito.workspace.remote import FilesystemRemote, REMOTE_STATE, REPLICA_STATE
-from test_workspace_reconcile_resources import pair as replica_pair, round_trip, write
+from aikito.workspace.remote import REMOTE_STATE, REPLICA_STATE, FilesystemRemote
 
 
 def pair(tmp_path):

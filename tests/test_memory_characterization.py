@@ -5,11 +5,12 @@ deselection cleanup, legacy sync_resource overwrite gaps, multi-checkout, and Pr
 """
 
 from __future__ import annotations
-from layout_helpers import write_agents
 
 import tempfile
 from pathlib import Path
 from unittest import TestCase
+
+from layout_helpers import write_agents
 
 from aikito.compat import safe_symlink
 from aikito.project_runtime import Project, ProjectPrepareConflictError

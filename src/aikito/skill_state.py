@@ -14,15 +14,11 @@ import os
 import re
 import shutil
 import stat
-import sys
+import tomllib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Sequence
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
+from typing import Any
 
 from .compat import (
     atomic_write_private,
@@ -36,11 +32,9 @@ from .compat import (
 )
 from .project_config import resolve_project_binding
 from .skill_artifacts import SKILL_EXECUTABLE_METADATA
-from .writer_lock import (
-    WorkspaceWriterLock as WorkspaceWriterLock,
-    get_skill_state_dir as get_skill_state_dir,
-    validate_state_store_root as validate_state_store_root,
-)
+from .writer_lock import WorkspaceWriterLock as WorkspaceWriterLock
+from .writer_lock import get_skill_state_dir as get_skill_state_dir
+from .writer_lock import validate_state_store_root as validate_state_store_root
 
 
 @dataclass(frozen=True)
@@ -219,7 +213,7 @@ def get_binding_hash(
     ws_norm = _normalize_identity_path(workspace_root)
     proj_norm = project_name.strip()
     co_norm = _normalize_identity_path(checkout_path)
-    token = f"{ws_norm}:{proj_norm}:{co_norm}".encode("utf-8")
+    token = f"{ws_norm}:{proj_norm}:{co_norm}".encode()
     return hashlib.sha256(token).hexdigest()
 
 
@@ -446,7 +440,7 @@ def _is_valid_file_path(path: Path, ws_root: Path, checkouts: Sequence[Path]) ->
             co_res = get_physical_path(co)
             if p_res != co_res and p_res.is_relative_to(co_res):
                 return True
-    except Exception:
+    except (OSError, ValueError):
         pass
     return False
 
@@ -471,7 +465,7 @@ def _is_valid_staging_or_recovery_dir(
             co_tx = get_physical_path(co / ".agents" / ".aikito-tx" / tx_id)
             if parent_res == co_tx or parent_res.is_relative_to(co_tx):
                 return True
-    except Exception:
+    except (OSError, ValueError):
         pass
     return False
 
@@ -489,7 +483,7 @@ def _is_valid_target_path(path: Path, ws_root: Path, checkouts: Sequence[Path]) 
             co_skills = get_physical_path(co / ".agents" / "skills")
             if parent_res == co_skills:
                 return True
-    except Exception:
+    except (OSError, ValueError):
         pass
     return False
 
@@ -516,7 +510,7 @@ _BINDING_HASH_RE = re.compile(r"^[0-9a-f]{1,128}$")
 
 def _is_journal_relevant(
     journal: SkillTransactionJournal,
-    norm_ws: Path,
+    norm_ws: str,
     proj_set: set[str],
     skill_set: set[str],
 ) -> bool:
@@ -555,7 +549,7 @@ def _derive_trusted_checkouts(
                     binding = resolve_project_binding(cfg, home)
                     for entry in binding.entries:
                         derived_checkouts.add(get_physical_path(entry.resolved_path))
-                except Exception:
+                except (OSError, tomllib.TOMLDecodeError, ValueError):
                     pass
 
     # A runtime transaction may have been persisted immediately before its
@@ -780,10 +774,14 @@ def _rollback_journal_symlinks(
                 continue
 
             if post_link is not None:
-                if curr_is_symlink and (
-                    curr_target == post_link
-                    or get_physical_path(Path(curr_target))
-                    == get_physical_path(Path(post_link))
+                if (
+                    curr_is_symlink
+                    and curr_target is not None
+                    and (
+                        curr_target == post_link
+                        or get_physical_path(Path(curr_target))
+                        == get_physical_path(Path(post_link))
+                    )
                 ):
                     target_path.unlink()
                     if pre_link is not None:
@@ -840,7 +838,7 @@ def _rollback_journal_recovery_dirs(
                     stage_dir.unlink()
                 elif stage_dir.is_dir():
                     shutil.rmtree(stage_dir)
-            except Exception:
+            except OSError:
                 pass
 
         pre_fp = rec.get("pre_fingerprint")
@@ -927,7 +925,7 @@ def _rollback_journal_recovery_dirs(
 def _rollback_journal_state_transitions(
     home: Path,
     journal: SkillTransactionJournal,
-    norm_ws: Path,
+    norm_ws: str,
     valid_checkouts: Sequence[Path],
     state_root: Path,
 ) -> str | None:
@@ -1008,7 +1006,7 @@ def _rollback_journal_state_transitions(
 def _rollback_pending_transaction(
     home: Path,
     journal: SkillTransactionJournal,
-    norm_ws: Path,
+    norm_ws: str,
     ws_resolved: Path,
     valid_checkouts: Sequence[Path],
 ) -> str | None:

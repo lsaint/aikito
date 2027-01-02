@@ -15,13 +15,8 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from types import MappingProxyType
 
-from .remote_access import RemoteAccessDenied
 from .payload import ResourcePayload, encode_payload, payload_hash
-from .remote_transport import (
-    Exchange as Exchange,
-    TransportNotDelivered as TransportNotDelivered,
-    TransportRejected,
-)
+from .remote_access import RemoteAccessDenied
 from .remote_protocol import (
     ERROR_EXCEPTIONS,
     Operation,
@@ -42,6 +37,9 @@ from .remote_store import (
     RemoteSnapshot,
     StoreUnavailable,
 )
+from .remote_transport import Exchange as Exchange
+from .remote_transport import TransportNotDelivered as TransportNotDelivered
+from .remote_transport import TransportRejected
 from .remote_wire import validate_commit_result
 
 
@@ -149,6 +147,8 @@ class SerializedRemoteStore:
                 ) from None
             raise ProtocolError("Remote response operation mismatch")
         if not response.ok:
+            if response.error_code is None:
+                raise ProtocolError("Remote error response is missing error_code")
             raise ERROR_EXCEPTIONS[response.error_code](
                 "Remote store rejected the operation"
             )

@@ -8,13 +8,14 @@ from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from .naming import validate_resource_name
 from .agents import AgentRegistry
 from .global_approval import global_approval_error
 from .global_skills import build_global_skill_batch, plan_global_skills
 from .instructions import build_global_instruction_batch, plan_instructions
 from .link import apply_link_operation
+from .naming import validate_resource_name
 from .project_auto_apply import _pending_workspace
 from .writer_lock import WorkspaceWriterLock
 
@@ -157,8 +158,8 @@ def render_auto_global_result(
 class GlobalAutoApply:
     def __init__(self, workspace: Path, home: Path, logger) -> None:
         self.workspace, self.home, self.logger = workspace, home, logger
-        self.status = {}
-        self._result = None
+        self.status: dict[str, Any] = {}
+        self._result: AutoGlobalResult | None = None
         self._next = 0.0
         self._failures = 0
 

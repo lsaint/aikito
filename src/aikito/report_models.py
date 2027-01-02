@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 from .diagnostics import Finding
 
@@ -23,7 +23,7 @@ class AgentStatusRow:
     display_name: str
     instructions_status: str
     skills_status: str
-    skills_link_depth: Optional[int] = None
+    skills_link_depth: int | None = None
     mcp_status: str = "SKIP"
     subagent_status: str = "SKIP"
     consumer_name: str = ""
@@ -35,7 +35,7 @@ class MemoryStatusRow:
     scope: str
     status: str
     notes_count: int
-    updated_on: Optional[date]
+    updated_on: date | None
 
 
 @dataclass
@@ -50,23 +50,23 @@ class GlobalSummary:
 
 @dataclass
 class StatusReportData:
-    agents: List[AgentStatusRow]
-    memories: List[MemoryStatusRow]
+    agents: list[AgentStatusRow]
+    memories: list[MemoryStatusRow]
     total_subagents_count: int = 0
     total_mcp_count: int = 0
     total_skills_count: int = 0
     total_memory_notes: int = 0
     issues_count: int = 0
-    consumers: List[str] = field(default_factory=list)
-    projects: List[ProjectSummary] = field(default_factory=list)
-    global_summary: Optional[GlobalSummary] = None
-    remote_status: Optional[Dict[str, Any]] = None
+    consumers: list[str] = field(default_factory=list)
+    projects: list[ProjectSummary] = field(default_factory=list)
+    global_summary: GlobalSummary | None = None
+    remote_status: dict[str, Any] | None = None
 
 
 @dataclass
 class MCPServerRow:
     server_name: str
-    agent_statuses: Dict[
+    agent_statuses: dict[
         str, str
     ]  # agent_display_name -> status ("OK", "OK_LIVE", "DRIFT", "MISSING", "SKIP")
 
@@ -74,7 +74,7 @@ class MCPServerRow:
 @dataclass
 class SubagentRow:
     subagent_name: str
-    agent_statuses: Dict[
+    agent_statuses: dict[
         str, str
     ]  # agent_display_name -> status ("OK", "CONFLICT", "SKIP")
 
@@ -99,18 +99,18 @@ class MemoryNoteRow:
     note_name: str
     title: str
     link_status: str  # "OK", "DANGLING", "N/A"
-    updated_on: Optional[date] = None
+    updated_on: date | None = None
 
 
 @dataclass
 class DoctorSection:
     name: str
-    findings: List[Finding]
+    findings: list[Finding]
 
 
 @dataclass
 class DoctorReport:
-    sections: List[DoctorSection]
+    sections: list[DoctorSection]
 
     @property
     def fail_count(self) -> int:

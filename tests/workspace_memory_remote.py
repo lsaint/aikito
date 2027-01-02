@@ -19,6 +19,7 @@ from aikito.workspace.payload import (
     decode_payload,
     encode_payload,
 )
+from aikito.workspace.remote_receipts import ReceiptHistory
 from aikito.workspace.remote_store import (
     CommitRequest,
     CommitResult,
@@ -26,7 +27,6 @@ from aikito.workspace.remote_store import (
     RemoteSnapshot,
     SnapshotExpired,
 )
-from aikito.workspace.remote_receipts import ReceiptHistory
 from aikito.workspace.remote_wire import build_commit_result, validate_commit_request
 
 
@@ -174,8 +174,9 @@ class DurableTestRemote(InMemoryRemote):
     """Persist opaque fixture data across test-server restarts, not a product backend."""
 
     def __init__(self, root):
-        import json
         import base64
+        import json
+
         from aikito.workspace.remote_wire import _decode_snapshot
 
         root.mkdir(parents=True, exist_ok=True)
@@ -196,6 +197,7 @@ class DurableTestRemote(InMemoryRemote):
     def _save(self):
         import base64
         import json
+
         from aikito.workspace.remote_wire import _descriptor
 
         record = {

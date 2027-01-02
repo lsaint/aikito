@@ -15,6 +15,7 @@ import socket
 import subprocess
 from pathlib import Path
 from typing import Any
+
 import pytest
 
 from aikito.agents import Target
@@ -23,10 +24,10 @@ from aikito.global_skills import GlobalSkillBatch, GlobalSkillBatchPlan
 from aikito.instructions import InstructionBatch, InstructionPlan
 from aikito.link import LinkOperation
 from aikito.mcp import (
+    AgentSpec,
     MCPConfigTarget,
     MCPOperation,
     MCPPlan,
-    AgentSpec,
 )
 from aikito.memory_runtime import MemoryBatch, MemoryPlan
 from aikito.plan_observation import (

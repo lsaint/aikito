@@ -1,16 +1,15 @@
 """Browser pairing validates the service boundary before persisting credentials."""
 
 import hashlib
-from unittest.mock import patch
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
+from workspace_memory_remote import InMemoryRemote
 
 from aikito.cli_parser import build_parser
-from aikito.workspace.remote_access import RemoteBindingError
 from aikito.workspace.recipient_keys import RecipientKeyError
-from aikito.workspace.remote_factory import bind_remote
-
+from aikito.workspace.remote_access import RemoteBindingError
 from aikito.workspace.remote_binding import (
     RemoteAuth,
     RemoteBinding,
@@ -18,11 +17,10 @@ from aikito.workspace.remote_binding import (
     refresh_remote_binding_auth,
     save_remote_binding,
 )
-from aikito.workspace.resource_state import REMOTE_BINDING_STATE
-from aikito.workspace.remote_store import StoreIdentityMismatch
+from aikito.workspace.remote_factory import bind_remote
 from aikito.workspace.remote_pairing import _device_name, _service_origin, pair_device
-
-from workspace_memory_remote import InMemoryRemote
+from aikito.workspace.remote_store import StoreIdentityMismatch
+from aikito.workspace.resource_state import REMOTE_BINDING_STATE
 
 
 @pytest.mark.parametrize(

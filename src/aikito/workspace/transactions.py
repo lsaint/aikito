@@ -12,9 +12,10 @@ import json
 import os
 import shutil
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Any
 
 from ..naming import is_recognized_workspace
 from .resources import (
@@ -28,16 +29,16 @@ from .skill_metadata import (
     read_executable_metadata,
     write_executable_metadata,
 )
+from .tx_state import WorkspaceCoreError as WorkspaceCoreError
 from .tx_state import (
-    WorkspaceCoreError as WorkspaceCoreError,
     _journal_path,
     _secure_dir,
     _state_dir,
-    atomic_text as atomic_text,
-    atomic_unlink as atomic_unlink,
-    entry_type as entry_type,
-    pending_kinds as pending_kinds,
 )
+from .tx_state import atomic_text as atomic_text
+from .tx_state import atomic_unlink as atomic_unlink
+from .tx_state import entry_type as entry_type
+from .tx_state import pending_kinds as pending_kinds
 
 
 @dataclass(frozen=True)
@@ -414,16 +415,16 @@ def recover(roots: tuple[Path, ...], *, policy: PathPolicy = PathPolicy()) -> bo
         path = _state_path(roots[item["target"]], item["path"], policy)
         if entry_type(path) not in ("file", "missing"):
             raise WorkspaceCoreError(f"Unsafe transaction state: {path}")
-        current = (
+        current_text = (
             path.read_text(encoding="utf-8") if entry_type(path) == "file" else None
         )
-        if current not in (item["before"], item["after"]):
+        if current_text not in (item["before"], item["after"]):
             raise WorkspaceCoreError(f"Cannot recover externally changed state: {path}")
-    for root, path, kind, current, before, source in restore:
-        if current == before:
+    for root, path, kind, current_fp, before, source in restore:
+        if current_fp == before:
             continue
         dest = root / path
-        if current is not None:
+        if current_fp is not None:
             _remove_resource(dest, kind)
         if before is not None:
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -478,7 +479,7 @@ def apply(
     if _read_journal(roots, policy) is not None:
         raise WorkspaceCoreError("Pending transaction needs recovery")
     txid = uuid.uuid4().hex
-    entries = []
+    entries: list[dict[str, Any]] = []
     try:
         for change in changes:
             validate_resource_path(change.path, change.kind, policy)
@@ -567,16 +568,16 @@ def apply(
                 os.replace(stage, root / path)
         if verify is not None:
             verify()
-        for item in states:
-            path = _state_path(roots[item.target], item.path, policy)
+        for state_item in states:
+            path = _state_path(roots[state_item.target], state_item.path, policy)
             if entry_type(path) not in ("file", "missing"):
                 raise WorkspaceCoreError(f"Unsafe transaction state: {path}")
-            current = (
+            current_state_text = (
                 path.read_text(encoding="utf-8") if entry_type(path) == "file" else None
             )
-            if current != item.before:
+            if current_state_text != state_item.before:
                 raise WorkspaceCoreError(f"State changed during apply: {path}")
-            atomic_text(path, item.after)
+            atomic_text(path, state_item.after)
         data["phase"] = "committed"
         for root in roots:
             journal = _journal_path(root, True)

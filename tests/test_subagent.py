@@ -1,9 +1,10 @@
-from layout_helpers import read_agents, read_subagents, write_agents, write_subagents
 import tempfile
 import tomllib
 import unittest
-from unittest.mock import patch
 from pathlib import Path
+from unittest.mock import patch
+
+from layout_helpers import read_agents, read_subagents, write_agents, write_subagents
 
 from aikito.subagent import (
     SubagentConfigError,

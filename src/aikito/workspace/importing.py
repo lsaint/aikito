@@ -14,29 +14,29 @@ from ..diagnostics import Finding
 from ..naming import is_recognized_workspace
 from ..writer_lock import WorkspaceWriterLock
 from .import_decisions import decide_resource
-from .toml_render import render_merged_files
 from .resource_write import (
     ResourceWrite,
     apply_resource_writes,
-    reference_conflicts,
     partition_writes,
+    reference_conflicts,
 )
+from .resources import (
+    RESOURCE_STORAGE,
+    Resource,
+    WorkspaceResourceError,
+    WorkspaceSnapshot,
+    is_shared_resource,
+    physical_kind,
+    scan_credentials,
+    snapshot_workspace,
+)
+from .toml_render import render_merged_files
 from .transactions import (
     PathPolicy,
     WorkspaceCoreError,
     recover,
     validate_resource_path,
     validate_roots,
-)
-from .resources import (
-    RESOURCE_STORAGE,
-    Resource,
-    WorkspaceSnapshot,
-    is_shared_resource,
-    physical_kind,
-    WorkspaceResourceError,
-    scan_credentials,
-    snapshot_workspace,
 )
 
 
@@ -201,9 +201,11 @@ def _build_import_plan(
         if choices.get(inbox_field.id) == "target":
             inbox_action = "NOOP"
         elif inbox_action == "CONFLICT":
-            inbox_action = {"target": "NOOP", "source": "UPDATE"}.get(
-                choices.get(inbox_field.id), inbox_action
-            )
+            choice = choices.get(inbox_field.id)
+            if choice == "target":
+                inbox_action = "NOOP"
+            elif choice == "source":
+                inbox_action = "UPDATE"
     planned_inbox = (
         _configured_inbox_prefix(source / "config.toml", target)
         if inbox_action in _CHANGES

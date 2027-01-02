@@ -8,7 +8,7 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 from .add import (
     _check_workspace_initialized,
@@ -28,7 +28,7 @@ def _remove_skill_from_projects(
     aikito_dir: Path,
     home: Path,
     skill_name: str,
-    target_projects: List[str],
+    target_projects: list[str],
     sync: bool,
 ) -> bool:
     # 1. Verify target projects exist
@@ -39,9 +39,9 @@ def _remove_skill_from_projects(
             return False
 
     # 2. Plan updates
-    planned_updates: List[Tuple[Path, str, str, str]] = []
-    registered_projects: List[str] = []
-    not_registered_projects: List[str] = []
+    planned_updates: list[tuple[Path, str, str, str]] = []
+    registered_projects: list[str] = []
+    not_registered_projects: list[str] = []
 
     for proj in target_projects:
         agent_toml = aikito_dir / "projects" / proj / "agent.toml"
@@ -175,8 +175,8 @@ def _remove_skill_globally(
         return False
 
     # Check project references
-    referencing_projects: List[str] = []
-    planned_project_updates: List[Tuple[Path, str, str, str]] = []
+    referencing_projects: list[str] = []
+    planned_project_updates: list[tuple[Path, str, str, str]] = []
 
     projects_dir = aikito_dir / "projects"
     if projects_dir.is_dir():
@@ -298,8 +298,8 @@ def remove_skill(
     aikito_dir: Path,
     home: Path,
     name: str,
-    project_name: Optional[str] = None,
-    projects: Optional[List[str]] = None,
+    project_name: str | None = None,
+    projects: list[str] | None = None,
     force: bool = False,
     sync: bool = False,
 ) -> bool:
@@ -331,7 +331,7 @@ def remove_skill(
         return False
 
     # Collect target projects
-    target_projects: List[str] = []
+    target_projects: list[str] = []
     if projects:
         for p in projects:
             if p:
@@ -469,7 +469,7 @@ def remove_mcp(
         )
         return False
 
-    specs_to_remove: List[Any] = []
+    specs_to_remove: list[Any] = []
     if sync:
         from .mcp import MCPConfigError, load_agent_specs, sync_remove_mcp_from_agents
 

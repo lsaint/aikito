@@ -17,15 +17,15 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from aikito.add import _remove_subagent_from_toml
 from aikito.mcp.adapters.toml import (
-    render_managed_value as mcp_toml_value,
     remove_toml_server,
     update_toml_server,
 )
+from aikito.mcp.adapters.toml import render_managed_value as mcp_toml_value
 from aikito.mcp.model import MCPConfigError
 from aikito.project_config import add_candidate_path_to_content
 from aikito.registry import _toml_value as registry_toml_value
@@ -82,7 +82,7 @@ VALUES: list[tuple[str, object]] = [
     ("date", date(2026, 9, 29)),
     ("time", time(12, 34, 56)),
     ("datetime-naive", datetime(2026, 9, 29, 12, 34, 56)),
-    ("datetime-utc", datetime(2026, 9, 29, tzinfo=timezone.utc)),
+    ("datetime-utc", datetime(2026, 9, 29, tzinfo=UTC)),
     ("list-empty", []),
     ("list-mixed", [True, 1, 1.0, "text"]),
     ("list-nested", [[1, 2], ["a", "b"]]),
@@ -281,7 +281,7 @@ def generate() -> dict:
         edit[f"adopt-field/{label}"] = {"ok": _adopt_field(text, sections, key, value)}
     for label, text, name, desired in MCP_UPDATE_CASES:
         edit[f"mcp-update/{label}"] = _render(
-            lambda d: update_toml_server(text, name, d), desired
+            lambda d, t=text, n=name: update_toml_server(t, n, d), desired
         )
     edit["mcp-update/fail-closed-list"] = _render(
         lambda _: update_toml_server("", "srv", {"args": ["a"]}), None

@@ -141,18 +141,14 @@ def _matches_binding(ws: Path, proj: str, co: Path, expected: str) -> bool:
         return True
     if is_windows():
         folded = (
-            f"{ws.as_posix().lower()}:{proj.strip()}:{co.as_posix().lower()}".encode(
-                "utf-8"
-            )
+            f"{ws.as_posix().lower()}:{proj.strip()}:{co.as_posix().lower()}".encode()
         )
         if hashlib.sha256(folded).hexdigest() == expected:
             return True
-        phys_folded = f"{get_physical_path(ws).as_posix().lower()}:{proj.strip()}:{get_physical_path(co).as_posix().lower()}".encode(
-            "utf-8"
-        )
+        phys_folded = f"{get_physical_path(ws).as_posix().lower()}:{proj.strip()}:{get_physical_path(co).as_posix().lower()}".encode()
         if hashlib.sha256(phys_folded).hexdigest() == expected:
             return True
-        non_folded = f"{ws.as_posix()}:{proj.strip()}:{co.as_posix()}".encode("utf-8")
+        non_folded = f"{ws.as_posix()}:{proj.strip()}:{co.as_posix()}".encode()
         if hashlib.sha256(non_folded).hexdigest() == expected:
             return True
     return False
@@ -176,16 +172,22 @@ def _inspect_file(path: Path, cleanup_allowed: bool) -> Finding | None:
             )
         ):
             raise ValueError("invalid state metadata")
-        fields = [
-            raw.get(key)
-            for key in ("workspace_root", "project_name", "physical_checkout")
-        ]
-        if any(not isinstance(value, str) or not value for value in fields):
+        ws_raw = raw.get("workspace_root")
+        project_name_raw = raw.get("project_name")
+        co_raw = raw.get("physical_checkout")
+        if (
+            not isinstance(ws_raw, str)
+            or not ws_raw
+            or not isinstance(project_name_raw, str)
+            or not project_name_raw
+            or not isinstance(co_raw, str)
+            or not co_raw
+        ):
             raise ValueError("missing binding identity")
-        workspace, checkout = Path(fields[0]), Path(fields[2])
+        workspace, checkout = Path(ws_raw), Path(co_raw)
         if not workspace.is_absolute() or not checkout.is_absolute():
             raise ValueError("binding paths must be absolute")
-        if not _matches_binding(workspace, fields[1], checkout, path.stem):
+        if not _matches_binding(workspace, project_name_raw, checkout, path.stem):
             raise ValueError("binding identity does not match state filename")
         workspace_missing, checkout_missing = _missing(workspace), _missing(checkout)
         if not workspace_missing and not checkout_missing:

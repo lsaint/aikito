@@ -30,6 +30,7 @@ from ..config import get_inbox_path
 from . import service as _service
 from .reconcile import (
     ReconcilePlan,
+    WorkspaceReconcileError,
     archive_conflict_local_resource,
     archive_conflict_payload,
     build_reconcile_plan,
@@ -56,12 +57,10 @@ from .resources import (
     TOP_LEVEL_FILES,
     is_ignored_name,
 )
-from .worker_lock import (
-    AutoSyncLifecycleLock as AutoSyncLifecycleLock,
-    AutoSyncWorkerRunning as AutoSyncWorkerRunning,
-    _is_pid_alive as _is_pid_alive,
-    is_worker_running as is_worker_running,
-)
+from .worker_lock import AutoSyncLifecycleLock as AutoSyncLifecycleLock
+from .worker_lock import AutoSyncWorkerRunning as AutoSyncWorkerRunning
+from .worker_lock import _is_pid_alive as _is_pid_alive
+from .worker_lock import is_worker_running as is_worker_running
 
 
 class AutoSyncState(str, Enum):
@@ -630,6 +629,8 @@ class AutoSyncScheduler:
 
         if self.remote is None and self._remote_opener is not None:
             self.remote = self._remote_opener()
+        if self.remote is None:
+            raise WorkspaceReconcileError("Remote store is not configured")
 
         # 1. Recover pending commits or journals first (Fix Issue 1)
         if recover_reconciliation(self.workspace, self.remote, self.home):
@@ -1045,17 +1046,17 @@ class AutoSyncScheduler:
                 from .resource_state import WORKER_LOG_STATE, state_path
 
                 log_path = state_path(self.workspace, WORKER_LOG_STATE, create=True)
-                log_file = open(log_path, "a", encoding="utf-8")
                 detached_flags = getattr(
                     subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200
                 ) | getattr(subprocess, "DETACHED_PROCESS", 0x8)
-                subprocess.Popen(
-                    cmd,
-                    stdout=log_file,
-                    stderr=log_file,
-                    cwd=str(self.workspace),
-                    creationflags=detached_flags,
-                )
+                with open(log_path, "a", encoding="utf-8") as log_file:
+                    subprocess.Popen(
+                        cmd,
+                        stdout=log_file,
+                        stderr=log_file,
+                        cwd=str(self.workspace),
+                        creationflags=detached_flags,
+                    )
                 sys.exit(0)
             else:
                 os.execv(cmd[0], cmd)

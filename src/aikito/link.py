@@ -10,16 +10,16 @@ from __future__ import annotations
 import os
 import shutil
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
 from .compat import (
-    resolve_symlink_target,
     get_physical_path,
     is_same_target_location,
     require_symlink_support,
+    resolve_symlink_target,
     safe_symlink,
 )
 from .diagnostics import Finding
@@ -978,7 +978,7 @@ def apply_link_operation(
                 )
 
             user_home = home if home is not None else Path.home()
-            timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+            timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
             backup_dir = user_home / ".aikito" / "backups" / f"sync_{timestamp}"
             try:
                 backup_dir.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Any
 
 from .payload import (
     FilePayload,
@@ -36,6 +37,7 @@ from .remote_store import (
     CommitResult,
     InvalidContent,
     ProtocolError,
+    QuotaExceeded,
     ReceiptCursor,
     RecoveryRequired,
     RemoteSnapshot,
@@ -45,12 +47,10 @@ from .remote_store import (
     SnapshotExpired,
     StoreError,
     StoreIdentityMismatch,
-    QuotaExceeded,
     StoreUnavailable,
 )
 from .remote_wire import (
     COMMIT_ENCODING_VERSION,
-    _canonical as _wire_canonical,
     _descriptor,
     decode_base64,
     decode_receipt,
@@ -58,6 +58,7 @@ from .remote_wire import (
     encode_receipt,
     validate_commit_request,
 )
+from .remote_wire import _canonical as _wire_canonical
 
 REMOTE_PROTOCOL_VERSION = 1
 
@@ -146,14 +147,14 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 @dataclass(frozen=True)
 class ProtocolRequest:
     operation: str
-    body: object
+    body: Any
 
 
 @dataclass(frozen=True)
 class ProtocolResponse:
     operation: str | None
     ok: bool
-    body: object = None
+    body: Any = None
     error_code: str | None = None
 
 
@@ -363,7 +364,7 @@ def _decode_mutation(raw: object) -> ResourceMutation:
 # ---------------------------------------------------------------------------
 
 
-def _request_body(operation: str, body: object) -> dict:
+def _request_body(operation: str, body: Any) -> dict:
     if operation in (Operation.READ, Operation.RECOVER):
         return {}
     if operation == Operation.FETCH:
@@ -742,7 +743,7 @@ def error_code_for(exc: BaseException | None, operation: str | None = None) -> s
     Only exact ``StoreError`` subclasses identify themselves. Anything else is
     a safe generic failure that never masquerades as a definite CAS rejection.
     """
-    code = _CODE_BY_EXCEPTION.get(type(exc))
+    code = _CODE_BY_EXCEPTION.get(type(exc)) if isinstance(exc, StoreError) else None
     if code is not None:
         return code
     if operation == Operation.COMMIT:
@@ -750,7 +751,7 @@ def error_code_for(exc: BaseException | None, operation: str | None = None) -> s
     return STORE_UNAVAILABLE
 
 
-def _peek_operation(message: object) -> str | None:
+def _peek_operation(message: str | bytes) -> str | None:
     """Best-effort operation attribution for an error response."""
     try:
         raw = decode_state_json(message)

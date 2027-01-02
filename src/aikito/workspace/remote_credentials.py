@@ -17,9 +17,9 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from ..compat import atomic_write_private, get_workspace_config_dir, is_windows
-from .remote_access import RemoteCredentialError
 from .encrypted_remote import KeyStorageUnavailable
 from .native_keys import macos_command
+from .remote_access import RemoteCredentialError
 from .remote_binding import RemoteAuth
 
 
@@ -58,7 +58,7 @@ def read_credentials_file(path: Path) -> dict[str, str]:
             f"Failed to read credentials file '{path}': {exc}"
         ) from exc
 
-    for line_idx, raw_line in enumerate(text.splitlines(), start=1):
+    for raw_line in text.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
@@ -244,9 +244,9 @@ def resolve_credential_with_source(
             return val, "environment"
 
     # 3. OS keychain
-    val = query_keychain(key)
-    if val is not None:
-        return val, "keychain"
+    keychain_val = query_keychain(key)
+    if keychain_val is not None:
+        return keychain_val, "keychain"
 
     # 4. Secure credentials file (checks configured path then standard ~/.config/aikito/credentials)
     creds_file = credentials_path or get_credentials_path(home)

@@ -13,6 +13,7 @@ import hmac
 import re
 import secrets
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 from . import remote_limits
 from .payload import (
@@ -298,7 +299,7 @@ class EncryptedVault:
         payload: ResourcePayload,
         sync_id: str,
         *,
-        existing=None,
+        existing: tuple[str, ResourceDescriptor, FilePayload] | None = None,
     ):
         AESGCM, _, _, _ = _crypto()
         try:
@@ -554,13 +555,17 @@ def create_recovery_metadata(
     _key(vrk)
     _key(recovery_code)
     validate_vault_id(vault_id)
-    metadata = {
+    recovery: dict[str, Any] = {
+        "recovery_id": secrets.token_hex(16),
+        "version": 1,
+    }
+    metadata: dict[str, Any] = {
         "algorithm": SUITE,
         "format": "encrypted-v1",
         "key_version": 1,
         "metadata_mac": "0" * 64,
         "migration": None,
-        "recovery": {"recovery_id": secrets.token_hex(16), "version": 1},
+        "recovery": recovery,
         "vault_id": vault_id,
         "version": 1,
     }
@@ -569,9 +574,7 @@ def create_recovery_metadata(
     wrapped = AESGCM(kek).encrypt(
         nonce, vrk, _canonical(_recovery_aad(metadata, sync_id))
     )
-    metadata["recovery"].update(
-        ciphertext=_b64(wrapped), nonce=_b64(nonce), salt=_b64(salt)
-    )
+    recovery.update(ciphertext=_b64(wrapped), nonce=_b64(nonce), salt=_b64(salt))
     metadata["metadata_mac"] = _metadata_mac(metadata, vrk)
     encoded = _canonical(metadata)
     verify_metadata(encoded, vrk)

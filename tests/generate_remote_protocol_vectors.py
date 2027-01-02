@@ -9,7 +9,7 @@ from pathlib import Path
 
 from workspace_memory_remote import InMemoryRemote
 
-from aikito.workspace.payload import encode_payload
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.payload import (
     FilePayload,
     MemberPayload,
@@ -18,6 +18,7 @@ from aikito.workspace.payload import (
     TomlPayload,
     TreeEntry,
     TreePayload,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.remote_protocol import (
@@ -36,9 +37,8 @@ from aikito.workspace.remote_wire import (
     build_commit_request,
     build_commit_result,
     committed_snapshot,
-    encode_commit_request as encode_domain_request,
 )
-from aikito.workspace.canonical_toml import TomlValue
+from aikito.workspace.remote_wire import encode_commit_request as encode_domain_request
 
 DEFAULT_DIRECTORY = Path(__file__).parent / "fixtures/remote_protocol_vectors"
 # Crypto fixtures have independent native-library and cross-language consumers.

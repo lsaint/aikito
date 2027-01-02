@@ -16,9 +16,8 @@ import json
 import tomllib
 from pathlib import Path
 
-import pytest
-
 import generate_toml_golden as gen
+import pytest
 
 from aikito.mcp.model import MCPConfigError
 from aikito.registry import add_missing_agent_fields
@@ -139,7 +138,7 @@ def test_edit_bytes_frozen():
         ]
     for label, text, name, desired in gen.MCP_UPDATE_CASES:
         assert (
-            _call(lambda d: gen.update_toml_server(text, name, d), desired)
+            _call(lambda d, t=text, n=name: gen.update_toml_server(t, n, d), desired)
             == edit[f"mcp-update/{label}"]
         )
     assert (

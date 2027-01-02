@@ -2,14 +2,15 @@
 
 import shutil
 import sys
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from collections.abc import Mapping, Sequence
 
 from .agents import (
     Agent,
+    AgentDefinition,
     AgentRegistryError,
     is_agent_installed,
     load_agent_definitions,
@@ -33,31 +34,30 @@ from .plan_observation import (
     PlanOperationView,
     UnknownPlanActionError,
 )
-
-
+from .subagent_adapters import MARKER_PREFIX as MARKER_PREFIX
+from .subagent_adapters import SubagentConfigError as SubagentConfigError
+from .subagent_adapters import check_codex_enabled as check_codex_enabled
 from .subagent_adapters import (
-    SubagentConfigError as SubagentConfigError,
-    MARKER_PREFIX as MARKER_PREFIX,
-    get_marker_text as get_marker_text,
-    has_aikito_marker_text as has_aikito_marker_text,
-    has_aikito_marker as has_aikito_marker,
-    render_copilot_markdown as render_copilot_markdown,
-    render_claude_markdown as render_claude_markdown,
-    render_opencode_markdown as render_opencode_markdown,
-    render_grok_markdown as render_grok_markdown,
-    render_pi_markdown as render_pi_markdown,
-    render_codex_toml as render_codex_toml,
-    render_agy_markdown as render_agy_markdown,
-    render_dsh_cordis_subagent as render_dsh_cordis_subagent,
-    get_dsh_cordis_subagent_item as get_dsh_cordis_subagent_item,
     get_all_dsh_cordis_subagents as get_all_dsh_cordis_subagents,
-    update_dsh_cordis_subagent as update_dsh_cordis_subagent,
-    remove_dsh_cordis_subagent as remove_dsh_cordis_subagent,
-    check_codex_enabled as check_codex_enabled,
-    get_subagent_adapter,
 )
+from .subagent_adapters import (
+    get_dsh_cordis_subagent_item as get_dsh_cordis_subagent_item,
+)
+from .subagent_adapters import get_marker_text as get_marker_text
+from .subagent_adapters import get_subagent_adapter
+from .subagent_adapters import has_aikito_marker as has_aikito_marker
+from .subagent_adapters import has_aikito_marker_text as has_aikito_marker_text
+from .subagent_adapters import remove_dsh_cordis_subagent as remove_dsh_cordis_subagent
+from .subagent_adapters import render_agy_markdown as render_agy_markdown
+from .subagent_adapters import render_claude_markdown as render_claude_markdown
+from .subagent_adapters import render_codex_toml as render_codex_toml
+from .subagent_adapters import render_copilot_markdown as render_copilot_markdown
+from .subagent_adapters import render_dsh_cordis_subagent as render_dsh_cordis_subagent
+from .subagent_adapters import render_grok_markdown as render_grok_markdown
+from .subagent_adapters import render_opencode_markdown as render_opencode_markdown
+from .subagent_adapters import render_pi_markdown as render_pi_markdown
+from .subagent_adapters import update_dsh_cordis_subagent as update_dsh_cordis_subagent
 from .subagent_validation import validate_platform_opts as validate_platform_opts
-
 
 DEFAULT_SUBAGENTS_CONFIG = Path("subagents")
 SUBAGENTS_DIR = Path("subagents")
@@ -266,7 +266,7 @@ def load_all_agents(
     aikito_dir: Path,
     home: Path,
     *,
-    agents: Mapping[str, Agent] | None = None,
+    agents: Mapping[str, AgentDefinition] | None = None,
 ) -> tuple[dict[str, AgentSubagentConfig], set[str]]:
     if agents is not None:
         agents_data = agents
@@ -303,7 +303,7 @@ def load_subagent_definitions(
     allow_empty: bool = False,
     *,
     home: Path | None = None,
-    agents: Mapping[str, Agent] | None = None,
+    agents: Mapping[str, AgentDefinition] | None = None,
 ) -> dict[str, SubagentDefinition]:
     from .workspace.layout import (
         WorkspaceLayoutError,
@@ -338,6 +338,10 @@ def load_subagent_definitions(
             raise SubagentConfigError(str(exc)) from exc
         description = subagent_info.get("description")
         target_agents = subagent_info.get("agents")
+        if not isinstance(description, str) or not isinstance(target_agents, list):
+            raise SubagentConfigError(
+                f"Subagent '{name}' requires string description and agents list"
+            )
         platform_configs: dict[str, dict[str, Any]] = {}
         for key, val in subagent_info.items():
             if key in ("description", "agents"):
@@ -438,7 +442,7 @@ def build_subagent_plan(
     force_targets: Sequence[str] | None = None,
     prune: bool = False,
     *,
-    agents: Mapping[str, Agent] | None = None,
+    agents: Mapping[str, AgentDefinition] | None = None,
     definitions: Mapping[str, SubagentDefinition] | None = None,
 ) -> SubagentPlan:
     subagent_configs, all_agent_names = load_all_agents(aikito_dir, home, agents=agents)
@@ -605,6 +609,10 @@ def build_subagent_plan(
                     )
                     continue
 
+                if adapter.read_item is None:
+                    raise SubagentConfigError(
+                        f"Subagent adapter '{agent_config.config_format}' lacks read_item"
+                    )
                 existing_block = adapter.read_item(patch_text, sub_name)
                 force_id = f"{agent_name}/{sub_name}"
                 is_force_auth = force_id in authorized_force
@@ -794,6 +802,10 @@ def build_subagent_plan(
     for fp in raw_file_plans:
         adapter = get_subagent_adapter(fp.format)
         if adapter.layout == "shared_patch":
+            if adapter.merge is None:
+                raise SubagentConfigError(
+                    f"Subagent adapter '{fp.format}' lacks merge handler"
+                )
             curr_text = fp.path.read_text(encoding="utf-8") if fp.path.is_file() else ""
             new_text = adapter.merge(curr_text, fp.operations)
             file_plans.append(
@@ -837,7 +849,7 @@ def build_subagent_plan(
 def _backup_file(home: Path, agent_name: str, target_path: Path) -> Path | None:
     if not target_path.is_file():
         return None
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     backup_path = home / ".aikito" / "backups" / f"sync_{timestamp}" / target_path.name
     backup_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(target_path, backup_path)

@@ -3,40 +3,36 @@ Rendering module for aikito status reports.
 Formats StatusReportData into TTY Unicode Box tables or ASCII fallback tables with status symbols.
 """
 
-import re
 import json
+import re
 import shutil
 import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
-
-from typing import Any, List, Optional, Tuple
+from typing import Any
 
 from .agents import get_consumer_display_name as get_consumer_display_name
+from .context_footprint import format_token_estimate
 from .diagnostics import Finding, format_finding_lines
 from .plan_observation import OperationEffect, safe_observe_plan
-from .context_footprint import format_token_estimate
 from .project import (
     ProjectSummary,
     evaluate_project_health,
     format_project_path_counts,
     get_instructions_line_count_display,
 )
-from .report_models import (
-    AgentStatusRow as AgentStatusRow,
-    DoctorReport as DoctorReport,
-    DoctorSection as DoctorSection,
-    GlobalSummary as GlobalSummary,
-    MCPServerRow as MCPServerRow,
-    MemoryNoteRow as MemoryNoteRow,
-    MemoryStatusRow as MemoryStatusRow,
-    OrphanSubagentFile as OrphanSubagentFile,
-    SkillRow as SkillRow,
-    StatusReportData as StatusReportData,
-    SubagentRow as SubagentRow,
-)
-
+from .report_models import AgentStatusRow as AgentStatusRow
+from .report_models import DoctorReport as DoctorReport
+from .report_models import DoctorSection as DoctorSection
+from .report_models import GlobalSummary as GlobalSummary
+from .report_models import MCPServerRow as MCPServerRow
+from .report_models import MemoryNoteRow as MemoryNoteRow
+from .report_models import MemoryStatusRow as MemoryStatusRow
+from .report_models import OrphanSubagentFile as OrphanSubagentFile
+from .report_models import SkillRow as SkillRow
+from .report_models import StatusReportData as StatusReportData
+from .report_models import SubagentRow as SubagentRow
 
 # ANSI Colors
 COLOR_RESET = "\033[0m"
@@ -54,7 +50,7 @@ def _colorize(text: str, color_code: str, enabled: bool) -> str:
     return f"{color_code}{text}{COLOR_RESET}"
 
 
-def _format_badge_text(status_str: str, use_unicode: bool) -> Tuple[str, str]:
+def _format_badge_text(status_str: str, use_unicode: bool) -> tuple[str, str]:
     """
     Returns (display_text, status_type) where status_type in ("ok", "issue", "skip").
     """
@@ -119,7 +115,7 @@ def render_legend(use_unicode: bool, use_color: bool) -> str:
     return legend_text
 
 
-def _get_terminal_width() -> Optional[int]:
+def _get_terminal_width() -> int | None:
     if not sys.stdout.isatty():
         return None
     try:
@@ -178,11 +174,11 @@ def _truncate_display_text(text: Any, max_width: int) -> str:
 
 
 def _build_generic_table(
-    headers: List[str],
-    formatted_rows: List[Any],
+    headers: list[str],
+    formatted_rows: list[Any],
     use_unicode: bool,
     use_color: bool,
-    truncatable_cols: Optional[List[int]] = None,
+    truncatable_cols: list[int] | None = None,
 ) -> str:
     col_widths = [_get_display_width(h) for h in headers]
     for row in formatted_rows:
@@ -282,7 +278,7 @@ def _build_generic_table(
 
 def _format_skills_badge(
     status_str: str,
-    link_depth: Optional[int],
+    link_depth: int | None,
     use_unicode: bool,
     use_color: bool,
 ) -> str:
@@ -305,7 +301,7 @@ def _format_skills_badge(
 
 
 def render_agents_table(
-    rows: List[AgentStatusRow],
+    rows: list[AgentStatusRow],
     use_unicode: bool,
     use_color: bool,
     include_legend: bool = False,
@@ -340,7 +336,7 @@ def render_agents_table(
 
 
 def render_memory_table(
-    rows: List[MemoryStatusRow],
+    rows: list[MemoryStatusRow],
     use_unicode: bool,
     use_color: bool,
     include_legend: bool = False,
@@ -368,7 +364,7 @@ def render_memory_table(
     return table
 
 
-def _format_memory_updated_date(updated_on: Optional[date]) -> str:
+def _format_memory_updated_date(updated_on: date | None) -> str:
     if updated_on is None:
         return "-"
 
@@ -383,8 +379,8 @@ def _format_memory_updated_date(updated_on: Optional[date]) -> str:
 
 
 def render_mcp_status_table(
-    server_rows: List[MCPServerRow],
-    agent_names: List[str],
+    server_rows: list[MCPServerRow],
+    agent_names: list[str],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
@@ -408,7 +404,7 @@ def render_mcp_status_table(
 
 
 def render_mcp_runtime_table(
-    rows: List[Any], use_unicode: bool, use_color: bool
+    rows: list[Any], use_unicode: bool, use_color: bool
 ) -> str:
     formatted_rows = []
     for row in rows:
@@ -437,7 +433,7 @@ def render_mcp_runtime_table(
     return table
 
 
-def render_agent_mcp_table(rows: List[Any], use_unicode: bool, use_color: bool) -> str:
+def render_agent_mcp_table(rows: list[Any], use_unicode: bool, use_color: bool) -> str:
     formatted_rows = [
         [
             row.server_name,
@@ -481,7 +477,7 @@ def _render_title_box(
 
 
 def render_mcp_details(
-    rows: List[Any], canonical_path: str, use_unicode: bool, use_color: bool
+    rows: list[Any], canonical_path: str, use_unicode: bool, use_color: bool
 ) -> str:
     overview = render_key_value_fields(
         [
@@ -525,7 +521,7 @@ def render_mcp_details(
 
 
 def render_agent_subagent_table(
-    rows: List[Any], use_unicode: bool, use_color: bool
+    rows: list[Any], use_unicode: bool, use_color: bool
 ) -> str:
     formatted_rows = []
     for row in rows:
@@ -558,7 +554,7 @@ def render_agent_subagent_table(
 
 
 def render_subagent_details(
-    rows: List[Any], canonical_path: str, use_unicode: bool, use_color: bool
+    rows: list[Any], canonical_path: str, use_unicode: bool, use_color: bool
 ) -> str:
     first = rows[0]
     overview = render_key_value_fields(
@@ -611,8 +607,8 @@ def render_subagent_details(
 
 def render_instruction_agent_status(
     global_status: Any,
-    agent_rows: Optional[List[Tuple[str, str, str]]],
-    project_rows: List[Any],
+    agent_rows: list[tuple[str, str, str]] | None,
+    project_rows: list[Any],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
@@ -711,9 +707,9 @@ def render_instruction_agent_status(
 
 
 def render_subagents_status_table(
-    subagent_rows: List[SubagentRow],
-    orphan_files: List[OrphanSubagentFile],
-    agent_names: List[str],
+    subagent_rows: list[SubagentRow],
+    orphan_files: list[OrphanSubagentFile],
+    agent_names: list[str],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
@@ -753,13 +749,13 @@ def render_subagents_status_table(
 
 
 def render_memory_notes_table(
-    notes: List[MemoryNoteRow],
+    notes: list[MemoryNoteRow],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
     headers = ["Scope", "Note File", "Title", "Link", "Updated"]
 
-    formatted_rows: List[Any] = []
+    formatted_rows: list[Any] = []
     last_scope = None
 
     for n in notes:
@@ -792,7 +788,7 @@ def render_memory_notes_table(
 
 
 def render_inbox_table(
-    rows: List[Any],
+    rows: list[Any],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
@@ -804,13 +800,13 @@ def render_inbox_table(
 
 
 def render_skills_table(
-    skills: List[SkillRow],
+    skills: list[SkillRow],
     use_unicode: bool,
     use_color: bool,
 ) -> str:
     headers = ["Skill", "Scope", "Source", "Description"]
 
-    formatted_rows: List[Any] = []
+    formatted_rows: list[Any] = []
     last_scope = None
 
     for s in skills:
@@ -846,7 +842,7 @@ def format_project_paths(project: ProjectSummary, use_unicode: bool) -> str:
         return str(project.path)
     present = "✓" if use_unicode else "v"
     missing = "-"
-    parts: List[str] = []
+    parts: list[str] = []
     for label, path, exists in project.candidate_paths:
         mark = present if exists else missing
         if label != "default":
@@ -870,10 +866,10 @@ def _format_scope_status_badge(
 
 
 def render_projects_table(
-    projects: List[ProjectSummary],
+    projects: list[ProjectSummary],
     use_unicode: bool,
     use_color: bool,
-    memory_rows: Optional[List[MemoryStatusRow]] = None,
+    memory_rows: list[MemoryStatusRow] | None = None,
 ) -> str:
     rows = []
     for project in projects:
@@ -999,7 +995,7 @@ def render_project_detail(
     return render_key_value_fields(fields)
 
 
-def render_key_value_fields(fields: List[Tuple[str, str]]) -> str:
+def render_key_value_fields(fields: list[tuple[str, str]]) -> str:
     label_width = max(_get_display_width(label) for label, _ in fields)
     return "\n".join(
         " " * (label_width - _get_display_width(label)) + f"{label}  {value}"
@@ -1019,7 +1015,7 @@ def format_global_summary_line(
     )
 
 
-def _format_workspace_path(workspace: str, home: Optional[Path] = None) -> str:
+def _format_workspace_path(workspace: str, home: Path | None = None) -> str:
     if workspace.startswith("~"):
         return workspace
     h = home or Path.home()
@@ -1064,9 +1060,9 @@ def render_status_report(
     *,
     is_tty: bool = True,
     no_color: bool = False,
-    workspace: Optional[str] = None,
-    workspace_source: Optional[str] = None,
-    home: Optional[Path] = None,
+    workspace: str | None = None,
+    workspace_source: str | None = None,
+    home: Path | None = None,
 ) -> str:
     use_unicode = is_tty
     use_color = is_tty and not no_color
@@ -1198,7 +1194,7 @@ def render_doctor_report(
     *,
     is_tty: bool = True,
     no_color: bool = False,
-    use_unicode: Optional[bool] = None,
+    use_unicode: bool | None = None,
 ) -> str:
     """Render a DoctorReport as grouped sections with box-drawing borders.
 
@@ -1212,14 +1208,14 @@ def render_doctor_report(
     fail_sym = "✗" if resolved_unicode else "[FAIL]"
     warn_sym = "⚠" if resolved_unicode else "[WARN]"
 
-    output_blocks: List[str] = []
+    output_blocks: list[str] = []
     max_title_w = max((_get_display_width(s.name) for s in report.sections), default=10)
     box_inner_width = (
         max_title_w + 3
     )  # Dynamically fitted to longest section title + 3 chars
 
     for section in report.sections:
-        lines: List[str] = []
+        lines: list[str] = []
 
         # 1. Title box (uniform length across all section titles)
         lines.append(

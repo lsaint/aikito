@@ -14,11 +14,9 @@ from ..agents import (
     is_outdated_claude_code_config,
 )
 from ..config import get_workspace_config_path
-from ..conflict import (
-    CONFLICT_FIX_HINT as _CONFLICT_FIX,
-    find_conflict_marker_lines,
-    has_any_conflict_markers as _has_conflict_markers,
-)
+from ..conflict import CONFLICT_FIX_HINT as _CONFLICT_FIX
+from ..conflict import find_conflict_marker_lines
+from ..conflict import has_any_conflict_markers as _has_conflict_markers
 from ..diagnostics import Finding, FindingAction
 from ..mcp import MCPConfigError
 from ..mcp.adapters import get_mcp_adapter

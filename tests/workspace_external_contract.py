@@ -151,5 +151,5 @@ def concurrent_cas(service):
         results = list(executor.map(submit, requests))
     assert sum(result is not None for result in results) == 1
     assert remote.read().revision == initial.revision + 1
-    for req, result in zip(requests, results):
+    for req, result in zip(requests, results, strict=True):
         assert resolve(remote, req) == result

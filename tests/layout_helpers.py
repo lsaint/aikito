@@ -1,16 +1,16 @@
 """Build v2 workspace fixtures from legacy Agent table text in tests."""
 
-import tomllib
 import re
+import tomllib
 from pathlib import Path
 
-from aikito.workspace.layout_migration import _split_agent_text
+from aikito.add import _render_subagent_block
 from aikito.workspace.layout import (
     WorkspaceLayoutError,
     parse_subagent_file,
     render_subagent_text,
 )
-from aikito.add import _render_subagent_block
+from aikito.workspace.layout_migration import _split_agent_text
 
 
 def write_agents(root: Path, content: str) -> None:

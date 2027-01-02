@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import queue
 import shlex
 import subprocess
@@ -13,10 +13,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-import aikito
-
 from http_remote_server import HTTPRemoteServer
 
+import aikito
 from aikito.workspace.http_transport import HTTPTransport
 from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.serialized_remote import SerializedRemoteStore

@@ -11,20 +11,20 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import get_inbox_path
-from .context_footprint import format_instruction_size
-from .instructions import check_global_overlay_guidance_status
-from .inbox import resolve_inbox_target_for_command
-from .link import classify_symlink, symlink_verdict_to_status
 from .agents import AgentRegistry, detect_team_instruction, load_agent_definitions
-from .memory import ensure_safe_path
-from .project import resolve_project_binding
 from .compat import (
     get_default_editor,
     resolve_executable,
     safe_relative_path,
     split_command,
 )
+from .config import get_inbox_path
+from .context_footprint import format_instruction_size
+from .inbox import resolve_inbox_target_for_command
+from .instructions import check_global_overlay_guidance_status
+from .link import classify_symlink, symlink_verdict_to_status
+from .memory import ensure_safe_path
+from .project import resolve_project_binding
 from .report_models import SkillRow
 from .status import collect_skills_rows
 from .subagent import SubagentConfigError, load_subagent_definitions
@@ -276,7 +276,9 @@ def find_instruction_sources(
     aikito_dir: Path, home: Path
 ) -> list[tuple[str, Path, Path | None]]:
     """Return instruction target, source file, and registered project path."""
-    sources = [("global", aikito_dir / "global" / "AGENTS.md", None)]
+    sources: list[tuple[str, Path, Path | None]] = [
+        ("global", aikito_dir / "global" / "AGENTS.md", None)
+    ]
     projects_dir = aikito_dir / "projects"
     if not projects_dir.is_dir():
         return sources
@@ -422,7 +424,8 @@ def resolve_project_instruction_mode(
         mode = "direct" if has_private else "-"
         target_symlink = project_path / "AGENTS.md" if project_path else None
         if (
-            target_symlink is not None
+            project_path is not None
+            and target_symlink is not None
             and not target_symlink.exists()
             and not target_symlink.is_symlink()
         ):
@@ -519,7 +522,7 @@ def resolve_instruction_detail(
     else:
         target_name = target
 
-    matched_entry = None
+    matched_entry: tuple[str, Path, Path | None] | None = None
     for name, instructions_path, project_path in sources:
         if name == target_name:
             if target == "." and project_path is not None:

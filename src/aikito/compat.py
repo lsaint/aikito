@@ -24,9 +24,9 @@ import sys
 import tempfile
 import uuid
 import webbrowser
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 SYMLINK_REQUIREMENT_GUIDANCE = (
     "[ERROR] Aikito requires symbolic link support to manage Agent resources.\n"
@@ -371,24 +371,23 @@ def atomic_write_bytes(
     dest = target_path.resolve() if resolve_target else target_path
     parent = dest.parent
     parent.mkdir(parents=True, exist_ok=True)
-    temp_file = tempfile.NamedTemporaryFile(
-        mode="wb",
-        dir=parent,
-        prefix=prefix or f".{dest.name}.tmp.",
-        delete=False,
-    )
-    temp_path = Path(temp_file.name)
+    temp_path: Path | None = None
     try:
-        temp_file.write(data)
-        temp_file.flush()
-        os.fsync(temp_file.fileno())
-        temp_file.close()
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=parent,
+            prefix=prefix or f".{dest.name}.tmp.",
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            temp_file.write(data)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
         if preserve_metadata:
             _apply_standard_permissions(dest, temp_path)
         os.replace(temp_path, dest)
     except Exception:
-        temp_file.close()
-        if temp_path.exists():
+        if temp_path is not None and temp_path.exists():
             try:
                 temp_path.unlink()
             except OSError:
@@ -481,7 +480,7 @@ def ensure_private_directory_chain(
                 return False
             current.mkdir(mode=0o700)
             if not secure_fn(current):
-                raise on_error(f"Cannot secure private directory: {current}")
+                raise on_error(f"Cannot secure private directory: {current}") from None
             info = current.lstat()
         if not stat.S_ISDIR(info.st_mode) or (
             getattr(info, "st_file_attributes", 0) & reparse_flag

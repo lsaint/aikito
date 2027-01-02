@@ -87,16 +87,16 @@ def _parse_json_value(tokens: list[Token], index: int) -> tuple[Any, int]:
             raise MCPConfigError("Unterminated JSONC object")
         return result, index + 1
     if token.kind == "[":
-        result = []
+        items: list[Any] = []
         index += 1
         while index < len(tokens) and tokens[index].kind != "]":
             value, index = _parse_json_value(tokens, index)
-            result.append(value)
+            items.append(value)
             if index < len(tokens) and tokens[index].kind == ",":
                 index += 1
         if index >= len(tokens) or tokens[index].kind != "]":
             raise MCPConfigError("Unterminated JSONC array")
-        return result, index + 1
+        return items, index + 1
 
     literals = {"true": True, "false": False, "null": None}
     if token.text in literals:

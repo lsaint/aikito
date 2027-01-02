@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Optional
 
 NAME_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
 SUBAGENT_NAME_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -25,7 +24,7 @@ WORKSPACE_DIRECTORY_MARKERS = (
 )
 
 
-def validate_resource_name(name: str, resource_type: str) -> Optional[str]:
+def validate_resource_name(name: str, resource_type: str) -> str | None:
     """Validate resource name conforms to kebab-case alphanumeric naming."""
     if not name or not isinstance(name, str) or not name.strip():
         return f"{resource_type.capitalize()} name cannot be empty."
@@ -47,7 +46,7 @@ def validate_resource_name(name: str, resource_type: str) -> Optional[str]:
     return None
 
 
-def validate_memory_name(name: str) -> Optional[str]:
+def validate_memory_name(name: str) -> str | None:
     """Validate memory note name conforms to kebab-case alphanumeric naming and length <= 50."""
     if not name or not isinstance(name, str) or not name.strip():
         return "Memory note name cannot be empty."
@@ -72,7 +71,7 @@ def validate_memory_name(name: str) -> Optional[str]:
     return None
 
 
-def validate_project_name(project_name: str) -> Optional[str]:
+def validate_project_name(project_name: str) -> str | None:
     """Validate project identifier syntax."""
     if not project_name or not PROJECT_NAME_PATTERN.fullmatch(project_name):
         return (

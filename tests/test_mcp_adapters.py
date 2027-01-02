@@ -1,14 +1,14 @@
 """MCP adapters distinguish payload semantics without Agent identity branches."""
 
 import pytest
+from layout_helpers import write_agents
 
 from aikito.agents import load_agent_definitions
 from aikito.mcp.adapters import get_mcp_adapter, read_all_entries
 from aikito.mcp.auth import describe_mcp_auth
-from aikito.mcp.model import BasicTokenAuth, MCPConfigError
 from aikito.mcp.loader import load_agent_specs
+from aikito.mcp.model import BasicTokenAuth, MCPConfigError
 from aikito.mcp.redact import redact_mcp_entry
-from layout_helpers import write_agents
 
 
 @pytest.mark.parametrize(
@@ -432,6 +432,7 @@ def test_stdio_adapter_formats_and_round_trip(monkeypatch, fmt, expected):
 
 def test_stdio_mcp_sync_and_validation(tmp_path):
     import json
+
     from aikito.mcp import sync_mcp_configs
 
     home = tmp_path / "home"

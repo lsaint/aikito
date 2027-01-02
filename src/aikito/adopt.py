@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .agents import (
     BUILTIN_AGENTS,
@@ -35,29 +35,29 @@ from .mcp.redact import (
     sanitize_mcp_url,
 )
 from .subagent_adapters import SUBAGENT_ADAPTERS
-from .toml_edit import format_toml_key, format_toml_value
 from .templating import (
     load_default_memory_instruction,
     load_global_agents_template,
     load_template,
 )
+from .toml_edit import format_toml_key, format_toml_value
 
 
 @dataclass
 class InstructionsAdoption:
-    sources: List[Tuple[str, Path, str]]  # [(agent_name, file_path, content)]
+    sources: list[tuple[str, Path, str]]  # [(agent_name, file_path, content)]
     has_conflict: bool = False
-    merged_content: Optional[str] = None
-    target_path: Optional[Path] = None
+    merged_content: str | None = None
+    target_path: Path | None = None
 
 
 @dataclass
 class MCPServerAdoption:
     server_name: str
-    agents: List[str]
-    config_data: Dict[str, Any]
+    agents: list[str]
+    config_data: dict[str, Any]
     source_agent: str
-    source_file: Optional[Path] = None
+    source_file: Path | None = None
 
 
 @dataclass
@@ -66,9 +66,9 @@ class SubagentAdoption:
     description: str
     role: str
     system_prompt: str
-    target_agents: List[str]
+    target_agents: list[str]
     source_file: Path
-    platform_configs: Dict[str, Dict[str, Any]]
+    platform_configs: dict[str, dict[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -120,13 +120,13 @@ class AdoptExecutionResult:
 class AdoptPlan:
     request: AdoptRequest
     instructions: InstructionsAdoption
-    mcp_servers: List[MCPServerAdoption]
-    subagents: List[SubagentAdoption]
+    mcp_servers: list[MCPServerAdoption]
+    subagents: list[SubagentAdoption]
     file_plans: tuple[AdoptFilePlan, ...] = ()
     findings: tuple[Finding, ...] = ()
     errors: tuple[Finding, ...] = ()
     skipped: tuple[str, ...] = ()
-    builtin_mcps: tuple[Tuple[str, str], ...] = ()
+    builtin_mcps: tuple[tuple[str, str], ...] = ()
     backup_sources: tuple[Path, ...] = ()
     source_fingerprints: tuple[tuple[Path, str], ...] = ()
     can_apply: bool = True
@@ -178,7 +178,7 @@ def _write_text_atomic(target: Path, content: str) -> None:
 
 def render_mcp_server_file(
     srv: MCPServerAdoption,
-) -> Tuple[Optional[str], str]:
+) -> tuple[str | None, str]:
     """
     Renders valid TOML content for an individual MCP server.
     Returns (toml_content_or_none, log_message)
@@ -303,7 +303,7 @@ def _adoption_definitions(
     registered: dict[str, AgentDefinition] = {}
     valid = True
     agents_path = aikito_dir / "agents" if aikito_dir is not None else None
-    if agents_path is not None and agents_path.is_dir():
+    if aikito_dir is not None and agents_path is not None and agents_path.is_dir():
         if registered_agents is not None:
             registered = dict(registered_agents)
         else:
@@ -365,9 +365,9 @@ def _adoption_source_files(
 def _collect_sources_for_backup(
     home: Path,
     instructions: InstructionsAdoption | None,
-    subagents: List[SubagentAdoption] | None,
+    subagents: list[SubagentAdoption] | None,
     definitions: Mapping[str, AgentDefinition] | None = None,
-) -> List[Path]:
+) -> list[Path]:
     files = set()
 
     if instructions and instructions.sources:
@@ -389,7 +389,7 @@ def _collect_sources_for_backup(
     return sorted(files)
 
 
-def collect_source_files_for_backup(plan: AdoptPlan) -> List[Path]:
+def collect_source_files_for_backup(plan: AdoptPlan) -> list[Path]:
     if plan.backup_sources:
         return list(plan.backup_sources)
     return _collect_sources_for_backup(
@@ -398,8 +398,8 @@ def collect_source_files_for_backup(plan: AdoptPlan) -> List[Path]:
 
 
 def create_adopt_backup(
-    plan: AdoptPlan, backup_dir: Optional[Path] = None, dry_run: bool = False
-) -> Optional[Path]:
+    plan: AdoptPlan, backup_dir: Path | None = None, dry_run: bool = False
+) -> Path | None:
     source_files = collect_source_files_for_backup(plan)
     if not source_files:
         return None
@@ -557,7 +557,7 @@ def scan_instructions(
 
     target_path = aikito_dir / "global" / "AGENTS.md"
 
-    sources: List[Tuple[str, Path, str]] = []
+    sources: list[tuple[str, Path, str]] = []
     for agent_name, path in candidates:
         if path.is_file():
             try:
@@ -605,8 +605,8 @@ def scan_instructions(
 
 
 def _sanitize_mcp_env(
-    env_dict: Dict[str, Any],
-) -> Tuple[Dict[str, str], List[str]]:
+    env_dict: dict[str, Any],
+) -> tuple[dict[str, str], list[str]]:
     sanitized = {}
     warnings = []
     for k, v in env_dict.items():
@@ -623,14 +623,14 @@ def _sanitize_mcp_env(
     return sanitized, warnings
 
 
-def _sanitize_mcp_headers(headers: Dict[str, Any], server_name: str) -> Dict[str, str]:
+def _sanitize_mcp_headers(headers: dict[str, Any], server_name: str) -> dict[str, str]:
     sanitized, _warnings = sanitize_mcp_headers(headers, server_name)
     return sanitized
 
 
 def _sanitize_mcp_oauth(
-    oauth_dict: Dict[str, Any], server_name: str
-) -> Tuple[Dict[str, Any], List[str]]:
+    oauth_dict: dict[str, Any], server_name: str
+) -> tuple[dict[str, Any], list[str]]:
     sanitized = dict(oauth_dict)
     warnings = []
     safe_server_name = "".join(
@@ -655,15 +655,15 @@ def scan_mcp_servers(
     home: Path,
     *,
     errors: list[Finding] | None = None,
-    builtin_mcps: list[Tuple[str, str]] | None = None,
+    builtin_mcps: list[tuple[str, str]] | None = None,
     definitions: Mapping[str, AgentDefinition] | None = None,
-) -> List[MCPServerAdoption]:
-    adopted_servers: Dict[str, MCPServerAdoption] = {}
+) -> list[MCPServerAdoption]:
+    adopted_servers: dict[str, MCPServerAdoption] = {}
 
     if definitions is None:
         definitions = _adoption_definitions(aikito_dir, home, errors).definitions
     agent_definitions = dict(definitions)
-    agent_builtin_mcps: Dict[str, set[str]] = {
+    agent_builtin_mcps: dict[str, set[str]] = {
         name: set(definition.mcp.builtin_servers)
         for name, definition in agent_definitions.items()
         if definition.mcp and definition.mcp.builtin_servers
@@ -690,7 +690,7 @@ def scan_mcp_servers(
                 existing_mcps.add(p.stem)
                 try:
                     doc = tomllib.loads(p.read_text(encoding="utf-8"))
-                except Exception:
+                except (OSError, tomllib.TOMLDecodeError):
                     continue
                 if "servers" in doc and isinstance(doc["servers"], dict):
                     for s_name, s_val in doc["servers"].items():
@@ -708,7 +708,7 @@ def scan_mcp_servers(
                     existing_mcps.add(s_name)
                     if isinstance(s_val, dict):
                         _record_override_targets(s_val)
-        except Exception:
+        except (OSError, tomllib.TOMLDecodeError):
             pass
 
     def _target_name(agent: str, canonical_name: str) -> str:
@@ -732,8 +732,8 @@ def scan_mcp_servers(
 
         return name
 
-    def _canonical_config(config: Dict[str, Any]) -> Dict[str, Any]:
-        canonical = {
+    def _canonical_config(config: dict[str, Any]) -> dict[str, Any]:
+        canonical: dict[str, Any] = {
             key: config[key]
             for key in (
                 "command",
@@ -753,7 +753,7 @@ def scan_mcp_servers(
     def _register_server(
         raw_name: str,
         agent: str,
-        config: Dict[str, Any],
+        config: dict[str, Any],
         source_file: Path,
     ) -> None:
         canon_name = _resolve_canonical_name(raw_name, agent)
@@ -784,7 +784,7 @@ def scan_mcp_servers(
                 source_file=source_file,
             )
 
-    def _sanitize(name: str, config: Dict[str, Any], *, quiet: bool) -> Dict[str, Any]:
+    def _sanitize(name: str, config: dict[str, Any], *, quiet: bool) -> dict[str, Any]:
         # Managed entries are rendered by Aikito itself (agy cannot interpolate
         # environment references), so redact them silently instead of warning.
         def _emit(warnings: list[str]) -> None:
@@ -852,9 +852,12 @@ def scan_mcp_servers(
         )
 
     for agent, path, adapter in native_sources:
+        import_entry = adapter.import_entry
+        if import_entry is None:
+            continue
         for name, entry in _read_source(agent, path, adapter).items():
             managed = _resolve_canonical_name(name, agent) in existing_mcps
-            converted = adapter.import_entry(_sanitize(name, entry, quiet=managed))
+            converted = import_entry(_sanitize(name, entry, quiet=managed))
             if converted is None:
                 # Skip warning when the local/stdio server is already managed by the
                 # workspace or is a built-in server for this agent.
@@ -872,7 +875,7 @@ def scan_mcp_servers(
                 continue
             _register_server(name, agent, converted, path)
 
-    result_servers: List[MCPServerAdoption] = []
+    result_servers: list[MCPServerAdoption] = []
     for srv in adopted_servers.values():
         is_builtin = all(
             _target_name(ag, srv.server_name) in agent_builtin_mcps.get(ag, set())
@@ -902,10 +905,10 @@ def scan_subagents(
     *,
     errors: list[Finding] | None = None,
     definitions: Mapping[str, AgentDefinition] | None = None,
-) -> List[SubagentAdoption]:
+) -> list[SubagentAdoption]:
     if definitions is None:
         definitions = _adoption_definitions(aikito_dir, home, errors).definitions
-    subagents: List[SubagentAdoption] = []
+    subagents: list[SubagentAdoption] = []
     for agent, definition in definitions.items():
         capability = definition.subagents
         if capability is None:
@@ -961,8 +964,8 @@ def scan_subagents(
 def _build_file_plans(
     aikito_dir: Path,
     instructions: InstructionsAdoption,
-    mcp_servers: List[MCPServerAdoption],
-    subagents: List[SubagentAdoption],
+    mcp_servers: list[MCPServerAdoption],
+    subagents: list[SubagentAdoption],
     *,
     home: Path,
     definitions: Mapping[str, AgentDefinition] | None = None,
@@ -1145,8 +1148,8 @@ def _build_file_plans(
 def _collect_adopt_findings(
     aikito_dir: Path,
     instructions: InstructionsAdoption,
-    mcp_servers: List[MCPServerAdoption],
-    subagents: List[SubagentAdoption],
+    mcp_servers: list[MCPServerAdoption],
+    subagents: list[SubagentAdoption],
     errors: list[Finding],
     *,
     home: Path,
@@ -1253,8 +1256,8 @@ def collect_adopt_findings(plan: AdoptPlan) -> tuple[Finding, ...]:
 
 def _registration_needs(
     file_plans: tuple[AdoptFilePlan, ...],
-    mcp_servers: List[MCPServerAdoption],
-    subagents: List[SubagentAdoption],
+    mcp_servers: list[MCPServerAdoption],
+    subagents: list[SubagentAdoption],
     registered: frozenset[str] | None,
     definitions: Mapping[str, AgentDefinition],
 ) -> dict[str, tuple[str, ...]]:
@@ -1289,10 +1292,10 @@ def _registration_needs(
 def _create_adopt_plan(
     request: AdoptRequest,
     instructions: InstructionsAdoption,
-    mcp_servers: List[MCPServerAdoption],
-    subagents: List[SubagentAdoption],
+    mcp_servers: list[MCPServerAdoption],
+    subagents: list[SubagentAdoption],
     errors: list[Finding],
-    builtin_mcps: list[Tuple[str, str]],
+    builtin_mcps: list[tuple[str, str]],
     skipped: tuple[str, ...] = (),
     *,
     definitions: Mapping[str, AgentDefinition],
@@ -1393,7 +1396,7 @@ def build_adopt_plan(
         request = AdoptRequest(workspace=workspace, home=resolved_home, skip=skip_tuple)
 
     errors: list[Finding] = []
-    builtin_mcps: list[Tuple[str, str]] = []
+    builtin_mcps: list[tuple[str, str]] = []
     loaded = _adoption_definitions(
         workspace, resolved_home, errors, registered_agents=registered_agents
     )
@@ -1543,7 +1546,7 @@ def _print_adopt_summary(summary: AdoptSummary, skipped: tuple[str, ...]) -> Non
 def execute_adoption(
     plan: AdoptPlan,
     dry_run: bool = False,
-    backup_dir: Optional[Path] = None,
+    backup_dir: Path | None = None,
     *,
     verbose: bool = True,
 ) -> AdoptExecutionResult:

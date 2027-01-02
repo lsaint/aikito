@@ -16,7 +16,9 @@ from .agents import (
     get_consumer_display_name,
     load_agent_definitions,
 )
+from .context_footprint import extract_skill_description
 from .inspection import InspectionStatus, ResourceInspectionView
+from .instructions import get_global_instruction_path
 from .mcp import (
     load_agent_specs,
     probe_mcp_tools_for_specs,
@@ -24,8 +26,6 @@ from .mcp import (
     read_entry,
     redact_mcp_entry,
 )
-from .context_footprint import extract_skill_description
-from .instructions import get_global_instruction_path
 from .memory import extract_note_title
 from .project import (
     get_instructions_line_count_display,
@@ -809,14 +809,14 @@ def collect_mcp_matrix(
             == "OK"
         ]
         probe_results = probe_mcp_tools_for_specs(live_specs)
-        for spec, result in zip(live_specs, probe_results):
+        for spec, result in zip(live_specs, probe_results, strict=False):
             display_name = agent_key_to_display.get(spec.agent, spec.agent)
             if result.status == "OK":
                 servers[spec.server][display_name] = f"OK ({len(result.tool_names)})"
             elif result.status == "ERROR":
                 servers[spec.server][display_name] = "ERROR"
 
-    for srv_name, st_dict in servers.items():
+    for st_dict in servers.values():
         for ag_display in agent_names:
             if ag_display not in st_dict:
                 st_dict[ag_display] = "SKIP"
@@ -861,7 +861,7 @@ def collect_subagents_matrix(
 
         subagents_map[sub_name][ag_display] = view.status.value
 
-    for sub_name, st_dict in subagents_map.items():
+    for st_dict in subagents_map.values():
         for ag_def in agents_dict.values():
             if ag_def.display_name not in st_dict:
                 st_dict[ag_def.display_name] = "SKIP"

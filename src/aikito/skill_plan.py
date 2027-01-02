@@ -7,9 +7,10 @@ a deterministic, stably-sorted SkillPlan governed by INV-TR-01..20 and INV-AUTH-
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .diagnostics import Finding, is_error_finding
 from .link import LinkOperation, ObservedLink, plan_link_target

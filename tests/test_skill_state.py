@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
 
+from aikito.skill_artifacts import SKILL_EXECUTABLE_METADATA
 from aikito.skill_state import (
     ProjectSkillStateDocument,
     SkillStateRecord,
@@ -26,7 +27,6 @@ from aikito.skill_state import (
     validate_state_store_root,
     write_transaction_journal,
 )
-from aikito.skill_artifacts import SKILL_EXECUTABLE_METADATA
 
 
 class SkillStateFingerprintTests(TestCase):

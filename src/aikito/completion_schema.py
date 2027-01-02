@@ -11,8 +11,8 @@ from typing import Any
 
 from .cli_parser import (
     COMPLETION_CANDIDATE_CATEGORIES as COMPLETION_CANDIDATE_CATEGORIES,
-    build_parser,
 )
+from .cli_parser import build_parser
 
 
 def _get_visible_flags(parser: argparse.ArgumentParser) -> list[str]:

@@ -1,4 +1,3 @@
-from layout_helpers import write_agents
 import io
 import json
 import sys
@@ -9,26 +8,28 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from layout_helpers import write_agents
+
 from aikito import cli as AIKITO_CLI
 from aikito.adopt import (
     AdoptExecutionResult,
     AdoptFilePlan,
     AdoptRequest,
     AdoptSkipError,
+    _write_text_atomic,
     apply_adopt_skips,
     build_adopt_plan,
     collect_adopt_findings,
     execute_adoption,
     summarize_adopt_plan,
-    _write_text_atomic,
 )
+from aikito.mcp import load_agent_specs
+from aikito.subagent import load_subagent_definitions
 from aikito.templating import (
     load_agents_template,
     load_default_memory_instruction,
     load_global_agents_template,
 )
-from aikito.mcp import load_agent_specs
-from aikito.subagent import load_subagent_definitions
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MEMORY_INSTRUCTION = load_default_memory_instruction()

@@ -1,7 +1,6 @@
 """CLI-level regressions: invalid agents.toml keeps v1.50.0 user-visible behavior."""
 
 from __future__ import annotations
-from layout_helpers import write_agents
 
 import io
 import os
@@ -9,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import write_agents
 
 from aikito import cli
 from aikito.doctor import run_doctor

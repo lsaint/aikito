@@ -9,37 +9,39 @@ import sys
 import warnings
 from pathlib import Path
 
-from .writer_lock import WorkspaceWriterLock
-from .workspace.recovery_codes import save_recovery_code
-from .workspace.remote_export import ExportSubmissionError, submit_bound_export
-from .workspace.recipient_keys import RecipientKeyError, fetch_recipient
-from .workspace.remote_binding import (
-    RemoteBinding,
-    RemoteAuth,
-    load_remote_binding,
-    save_remote_binding,
-)
-from .workspace.remote_client import BoundRemoteReader, open_remote as _open_remote
-from .workspace.encrypted_discovery import _fetch, unlock_encrypted_snapshot
-from .workspace.encrypted_remote import metadata_resource
-from .workspace.remote_format import FORMAT_RESOURCE_ID
-from .workspace.payload import FilePayload, encode_payload
-
-from .workspace.remote_format import EncryptedStoreUnsupported
 from .naming import is_recognized_workspace
-from .workspace.encrypted_discovery import inspect_bound_workspace
-from .workspace.encrypted_sync import (
-    initialize_encrypted_workspace,
-)
-from .workspace.scoped_export import export_bound_scoped_keys
 from .workspace.device_keys import DeviceKeyStore
+from .workspace.encrypted_discovery import (
+    _fetch,
+    inspect_bound_workspace,
+    unlock_encrypted_snapshot,
+)
 from .workspace.encrypted_remote import (
     MAX_METADATA_BYTES,
     EncryptedRemoteError,
     decode_recovery_code,
+    metadata_resource,
     recover_vault,
     require_encrypted_support,
 )
+from .workspace.encrypted_sync import (
+    initialize_encrypted_workspace,
+)
+from .workspace.payload import FilePayload, encode_payload
+from .workspace.recipient_keys import RecipientKeyError, fetch_recipient
+from .workspace.recovery_codes import save_recovery_code
+from .workspace.remote_binding import (
+    RemoteAuth,
+    RemoteBinding,
+    load_remote_binding,
+    save_remote_binding,
+)
+from .workspace.remote_client import BoundRemoteReader
+from .workspace.remote_client import open_remote as _open_remote
+from .workspace.remote_export import ExportSubmissionError, submit_bound_export
+from .workspace.remote_format import FORMAT_RESOURCE_ID, EncryptedStoreUnsupported
+from .workspace.scoped_export import export_bound_scoped_keys
+from .writer_lock import WorkspaceWriterLock
 
 
 class _RemoteKeyUsageError(ValueError):

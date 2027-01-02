@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
+
+import pytest
 
 from aikito.diagnostics import (
     Finding,
@@ -923,6 +924,7 @@ def test_workspace_sync_plan_architecture_acceptance() -> None:
     use hasattr/getattr guessing, or duplicate child finding messages.
     """
     import inspect
+
     from aikito.workspace.sync import WorkspaceSyncPlan
 
     for prop_name in ("changes", "unchanged", "conflicts", "errors", "warnings"):

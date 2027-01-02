@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from layout_helpers import write_agents
 
+import aikito.adopt as adoption
 from aikito.adopt import (
     AdoptSkipError,
     apply_adopt_skips,
@@ -16,7 +17,6 @@ from aikito.adopt import (
     execute_adoption,
     summarize_adopt_plan,
 )
-import aikito.adopt as adoption
 from aikito.agents import load_agent_definitions
 from aikito.mcp import load_agent_specs
 from aikito.templating import load_template

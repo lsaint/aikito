@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from aikito.workspace import remote_limits
-from aikito.workspace.remote import FilesystemRemote, REMOTE_STATE
+from aikito.workspace.remote import REMOTE_STATE, FilesystemRemote
 from aikito.workspace.remote_protocol import RemoteProtocolHandler, decode_request
 
 

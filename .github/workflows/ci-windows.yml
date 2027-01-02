@@ -43,7 +43,7 @@ jobs:
       - name: Run core CLI unit tests
         if: matrix.group == 'core-cli'
         shell: pwsh
-        run: python -m pytest -n auto --basetemp="$env:RUNNER_TEMP\pytest" tests/test_cli.py tests/test_add.py tests/test_doctor.py tests/test_status.py tests/test_adopt.py tests/test_remove.py tests/test_compat.py tests/test_mcp.py
+        run: python -m pytest -n auto --basetemp="$env:RUNNER_TEMP\pytest" tests/test_cli.py tests/test_cli_show.py tests/test_cli_edit.py tests/test_cli_cwd.py tests/test_add.py tests/test_doctor.py tests/test_status.py tests/test_adopt.py tests/test_remove.py tests/test_compat.py tests/test_mcp.py
 
       - name: Run workspace unit tests
         if: matrix.group == 'workspace'

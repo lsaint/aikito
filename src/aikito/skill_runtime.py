@@ -12,23 +12,20 @@ import copy
 import os
 import shutil
 import sys
+import tomllib
 import uuid
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from .compat import (
     atomic_replace_directory,
-    resolve_symlink_target,
     get_physical_path,
     is_reparse_point,
     normalize_file_bytes,
     require_symlink_support,
+    resolve_symlink_target,
     safe_symlink,
 )
 from .git_ops import (
@@ -38,6 +35,7 @@ from .git_ops import (
     remove_git_exclude_entries,
 )
 from .project_config import resolve_project_binding
+from .skill_artifacts import SKILL_EXECUTABLE_METADATA
 from .skill_plan import (
     DesiredSkill,
     ObservedSkill,
@@ -57,7 +55,6 @@ from .skill_state import (
     save_project_skill_state,
     write_transaction_journal,
 )
-from .skill_artifacts import SKILL_EXECUTABLE_METADATA
 from .writer_lock import WorkspaceWriterLock
 
 
@@ -176,7 +173,7 @@ def inspect_skill_target(
                     if cand.resolve(strict=False).is_relative_to(canonical_skills_root):
                         link_points_within_canonical = True
                         break
-                except Exception:
+                except (OSError, ValueError):
                     pass
 
         if canonical_path:
@@ -397,7 +394,7 @@ def _prevalidate_skill_operations(
                         canon_root
                     ):
                         link_dest_valid = True
-                except Exception:
+                except (OSError, ValueError):
                     pass
                 if not link_dest_valid:
                     return _execution_error(
@@ -1340,7 +1337,7 @@ def execute_selection_transaction(
                 }
             )
 
-        recovery_dirs: list[dict[str, str]] = []
+        recovery_dirs: list[dict[str, Any]] = []
         canon_dir: Path | None = None
         backup_dir: Path | None = None
         if canonical_backup_update:

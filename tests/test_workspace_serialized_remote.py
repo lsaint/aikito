@@ -10,7 +10,9 @@ import pytest
 from test_workspace_remote_commit import mutation
 from workspace_memory_remote import InMemoryRemote
 
+from aikito.workspace import serialized_remote
 from aikito.workspace.payload import FilePayload, ResourceDescriptor
+from aikito.workspace.remote_access import RemoteAccessDenied
 from aikito.workspace.remote_protocol import (
     SNAPSHOT_EXPIRED,
     STORE_UNAVAILABLE,
@@ -31,18 +33,13 @@ from aikito.workspace.remote_store import (
     SnapshotExpired,
     StoreUnavailable,
 )
+from aikito.workspace.remote_transport import Exchange, TransportRejected
+from aikito.workspace.remote_transport import TransportNotDelivered as DeliveryError
 from aikito.workspace.remote_wire import build_commit_request, build_commit_result
 from aikito.workspace.serialized_remote import (
     SerializedRemoteStore,
     TransportNotDelivered,
 )
-from aikito.workspace.remote_transport import (
-    Exchange,
-    TransportNotDelivered as DeliveryError,
-)
-from aikito.workspace import serialized_remote
-from aikito.workspace.remote_access import RemoteAccessDenied
-from aikito.workspace.remote_transport import TransportRejected
 
 
 def test_transport_exports_remain_compatible():

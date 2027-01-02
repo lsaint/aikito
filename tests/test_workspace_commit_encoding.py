@@ -8,6 +8,10 @@ import json
 from dataclasses import replace
 
 import pytest
+from test_workspace_remote_commit import mutation, request
+from test_workspace_remote_receipts import mutation as plaintext_mutation
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_smoke import _workspace
 
 from aikito.workspace.payload import ResourceMutation, TreeEntry, TreePayload
 from aikito.workspace.pending_commit import (
@@ -15,9 +19,10 @@ from aikito.workspace.pending_commit import (
     PendingCommitError,
     PendingCommitStore,
 )
-from aikito.workspace.remote_store import InvalidContent, ReceiptCursor, RemoteSnapshot
 from aikito.workspace.remote import FilesystemRemote
+from aikito.workspace.remote_store import InvalidContent, ReceiptCursor, RemoteSnapshot
 from aikito.workspace.remote_wire import (
+    MAX_COMMIT_JSON_DEPTH,
     build_commit_request,
     build_commit_result,
     commit_request_digest,
@@ -25,7 +30,6 @@ from aikito.workspace.remote_wire import (
     decode_commit_request,
     decode_receipt,
     decode_state_json,
-    MAX_COMMIT_JSON_DEPTH,
     encode_commit_request,
     encode_receipt,
     validate_commit_request,
@@ -34,15 +38,11 @@ from aikito.workspace.remote_wire import (
 from aikito.workspace.replica_state import ReplicaState
 from aikito.workspace.resource_state import (
     PENDING_COMMIT_STATE,
-    REPLICA_STATE,
     REMOTE_STATE,
+    REPLICA_STATE,
     local_resource_for_id,
 )
 from aikito.workspace.transactions import WorkspaceCoreError
-from test_workspace_remote_commit import mutation, request
-from test_workspace_remote_receipts import mutation as plaintext_mutation
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_smoke import _workspace
 
 
 def canonical(raw):

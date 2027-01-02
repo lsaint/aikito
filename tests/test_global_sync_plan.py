@@ -1,12 +1,13 @@
 """Unit tests for GlobalSyncPlan and BundledSkillRefreshPlan in workspace/sync.py."""
 
 from __future__ import annotations
-from layout_helpers import write_agents
 
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+
+from layout_helpers import write_agents
 
 from aikito.templating import BUNDLED_SKILL_NAMES, bundled_skill_path
 from aikito.workspace.sync import (
@@ -199,8 +200,8 @@ skills_path = ".claude/skills"
         )
 
         # Create a mock project entry with batch on plan
-        from aikito.workspace.sync import ProjectSyncEntry
         from aikito.project_sync import ProjectSyncBatch
+        from aikito.workspace.sync import ProjectSyncEntry
 
         dummy_batch = ProjectSyncBatch(
             workspace_root=self.ws,

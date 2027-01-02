@@ -9,11 +9,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from ..agents import AgentRegistry, AgentRegistryError, load_agent_definitions
-from ..global_approval import approve_global_container
-from ..directory_identity import directory_identity
 from ..bundled_skills import (
     BundledSkillRefreshError,
     _backup_target,
@@ -27,6 +25,8 @@ from ..diagnostics import (
     is_error_finding,
     is_warning_finding,
 )
+from ..directory_identity import directory_identity
+from ..global_approval import approve_global_container
 from ..global_skills import (
     GlobalSkillExecutionResult,
     build_global_skill_batch,
@@ -54,14 +54,13 @@ from ..plan_observation import (
     safe_observe_plan,
 )
 from ..project import resolve_project_binding
+from ..project_approval import approve_checkouts
 from ..project_sync import (
     ProjectSyncBatch,
     ProjectSyncExecutionResult,
     apply_project_sync_batch,
     build_project_sync_batch,
 )
-from ..writer_lock import WorkspaceWriterLock
-from ..project_approval import approve_checkouts
 from ..subagent import (
     SubagentConfigError,
     SubagentExecutionResult,
@@ -70,6 +69,7 @@ from ..subagent import (
     execute_subagent_plan,
 )
 from ..templating import BUNDLED_SKILL_NAMES, bundled_skill_path
+from ..writer_lock import WorkspaceWriterLock
 
 
 @dataclass(frozen=True)
@@ -187,7 +187,7 @@ def build_bundled_refresh_plan(
     workspace_root: Path,
     home: Path,
     *,
-    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
+    outdated_bundled_skills_fn: Callable[[Path], Sequence[str]] | None = None,
 ) -> BundledSkillRefreshPlan:
     skills_root = workspace_root / "skills"
     outdated_set = (
@@ -311,8 +311,8 @@ def build_global_sync_plan(
     dry_run: bool = False,
     container_path: Path | None = None,
     skills: Sequence[str] | None = None,
-    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
-    load_agent_definitions_fn: Optional[Callable[[Path, Path], Any]] = None,
+    outdated_bundled_skills_fn: Callable[[Path], Sequence[str]] | None = None,
+    load_agent_definitions_fn: Callable[[Path, Path], Any] | None = None,
 ) -> GlobalSyncPlan:
     """Construct a read-only plan for global skills and instructions."""
     skills_toml_path = aikito_dir / "skills.toml"
@@ -501,12 +501,9 @@ def execute_global_sync_plan(
     home: Path,
     *,
     dry_run: bool = False,
-    execute_global_skills_fn: Optional[
-        Callable[..., GlobalSkillExecutionResult]
-    ] = None,
-    execute_instruction_plan_fn: Optional[
-        Callable[..., InstructionExecutionResult]
-    ] = None,
+    execute_global_skills_fn: Callable[..., GlobalSkillExecutionResult] | None = None,
+    execute_instruction_plan_fn: Callable[..., InstructionExecutionResult]
+    | None = None,
 ) -> GlobalSyncExecutionResult:
     """Execute global skill, instruction, and bundled refresh plans under proper lock boundaries."""
     plan_obs = plan.observe()
@@ -523,7 +520,7 @@ def execute_global_sync_plan(
         )
 
     refreshed: tuple[str, ...] = ()
-    skill_res: Optional[GlobalSkillExecutionResult] = None
+    skill_res: GlobalSkillExecutionResult | None = None
     approved_identity = None
     exec_skills = execute_global_skills_fn or execute_global_skills
 
@@ -605,7 +602,7 @@ def execute_global_sync_plan(
         )
 
     global_instruction_source = aikito_dir / "global" / "AGENTS.md"
-    instruction_res: Optional[InstructionExecutionResult] = None
+    instruction_res: InstructionExecutionResult | None = None
 
     if not global_instruction_source.is_file():
         instruction_res = InstructionExecutionResult(
@@ -696,19 +693,14 @@ def run_global_sync(
     home: Path,
     *,
     dry_run: bool = False,
-    container_path: Optional[Path] = None,
-    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
-    load_agent_definitions_fn: Optional[Callable] = None,
-    execute_global_skills_fn: Optional[
-        Callable[..., GlobalSkillExecutionResult]
-    ] = None,
-    execute_instruction_plan_fn: Optional[
-        Callable[..., InstructionExecutionResult]
-    ] = None,
-    build_global_sync_plan_fn: Optional[Callable[..., GlobalSyncPlan]] = None,
-    execute_global_sync_plan_fn: Optional[
-        Callable[..., GlobalSyncExecutionResult]
-    ] = None,
+    container_path: Path | None = None,
+    outdated_bundled_skills_fn: Callable[[Path], Sequence[str]] | None = None,
+    load_agent_definitions_fn: Callable | None = None,
+    execute_global_skills_fn: Callable[..., GlobalSkillExecutionResult] | None = None,
+    execute_instruction_plan_fn: Callable[..., InstructionExecutionResult]
+    | None = None,
+    build_global_sync_plan_fn: Callable[..., GlobalSyncPlan] | None = None,
+    execute_global_sync_plan_fn: Callable[..., GlobalSyncExecutionResult] | None = None,
 ) -> tuple[GlobalSyncPlan, GlobalSyncExecutionResult]:
     """Build and execute the global sync plan, returning both plan and execution result."""
     if container_path is None:
@@ -741,15 +733,12 @@ def sync_global_resources(
     home: Path,
     *,
     dry_run: bool = False,
-    container_path: Optional[Path] = None,
-    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
-    load_agent_definitions_fn: Optional[Callable] = None,
-    execute_global_skills_fn: Optional[
-        Callable[..., GlobalSkillExecutionResult]
-    ] = None,
-    execute_instruction_plan_fn: Optional[
-        Callable[..., InstructionExecutionResult]
-    ] = None,
+    container_path: Path | None = None,
+    outdated_bundled_skills_fn: Callable[[Path], Sequence[str]] | None = None,
+    load_agent_definitions_fn: Callable | None = None,
+    execute_global_skills_fn: Callable[..., GlobalSkillExecutionResult] | None = None,
+    execute_instruction_plan_fn: Callable[..., InstructionExecutionResult]
+    | None = None,
 ) -> GlobalSyncExecutionResult:
     """Synchronize global resources (skills and instructions) via structured execution plan."""
     _, res = run_global_sync(
@@ -974,10 +963,10 @@ def build_workspace_sync_plan(
     force: bool = False,
     prune: bool = False,
     force_targets: Sequence[str] | None = None,
-    load_agent_definitions_fn: Optional[Callable[..., Any]] = None,
-    outdated_bundled_skills_fn: Optional[Callable[[Path], Sequence[str]]] = None,
-    build_subagent_plan_fn: Optional[Callable[..., Any]] = None,
-    build_mcp_plan_fn: Optional[Callable[..., Any]] = None,
+    load_agent_definitions_fn: Callable[..., Any] | None = None,
+    outdated_bundled_skills_fn: Callable[[Path], Sequence[str]] | None = None,
+    build_subagent_plan_fn: Callable[..., Any] | None = None,
+    build_mcp_plan_fn: Callable[..., Any] | None = None,
 ) -> WorkspaceSyncPlan:
     """Construct an immutable, fully-evaluated WorkspaceSyncPlan strictly read-only.
 
@@ -1167,10 +1156,10 @@ def execute_workspace_sync_plan(
     home: Path,
     *,
     dry_run: bool = False,
-    execute_global_fn: Optional[Callable[..., GlobalSyncExecutionResult]] = None,
-    execute_subagent_fn: Optional[Callable[..., SubagentExecutionResult]] = None,
-    execute_mcp_fn: Optional[Callable[..., MCPExecutionResult]] = None,
-    apply_project_batch_fn: Optional[Callable[..., ProjectSyncExecutionResult]] = None,
+    execute_global_fn: Callable[..., GlobalSyncExecutionResult] | None = None,
+    execute_subagent_fn: Callable[..., SubagentExecutionResult] | None = None,
+    execute_mcp_fn: Callable[..., MCPExecutionResult] | None = None,
+    apply_project_batch_fn: Callable[..., ProjectSyncExecutionResult] | None = None,
 ) -> WorkspaceSyncExecutionResult:
     """Execute a WorkspaceSyncPlan with segmented failure boundaries and same-plan fidelity.
 

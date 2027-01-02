@@ -23,9 +23,10 @@ def initialize_cli(run_cli, workspace, home, env_vars=None):
 def unsupported_header(key, vault, sync_id, code):
     """Forge authenticated unsupported metadata only for rejection fixtures."""
     import json
+
     from aikito.workspace.encrypted_remote import (
-        create_recovery_metadata,
         _metadata_mac,
+        create_recovery_metadata,
     )
     from aikito.workspace.remote_wire import _canonical
 
@@ -39,11 +40,12 @@ def unsupported_header(key, vault, sync_id, code):
 def unchecked_header_resource(encoded):
     """Wrap malformed metadata so client validation, not fixture setup, rejects it."""
     import hashlib
+
     from aikito.workspace.payload import (
         FilePayload,
         ResourceDescriptor,
-        payload_hash,
         encode_payload,
+        payload_hash,
     )
 
     payload = FilePayload(encoded)

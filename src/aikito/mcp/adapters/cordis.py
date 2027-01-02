@@ -5,9 +5,9 @@ from typing import Any
 
 from ...cordis_patch import (
     remove_cordis_patch_item,
-    split_cordis_patch_items as _split_cordis_patch_items,
     update_cordis_patch_item,
 )
+from ...cordis_patch import split_cordis_patch_items as _split_cordis_patch_items
 
 
 def _parse_cordis_plugin_item(item_text: str) -> dict[str, Any]:

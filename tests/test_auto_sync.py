@@ -1,8 +1,5 @@
 """Tests for auto-sync worker lifecycle lock, watcher, scheduler, and conflict resolution."""
 
-from workspace_memory_remote import InMemoryRemote
-from aikito.workspace.encrypted_sync import initialize_encrypted_workspace
-
 import io
 import os
 import tempfile
@@ -13,24 +10,25 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
-
 from http_remote_server import HTTPRemoteServer
+from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
 
 from aikito.cli_parser import build_parser
 from aikito.remote_cli import cmd_remote_bind, cmd_remote_sync, cmd_remote_watch
 from aikito.workspace.auto_sync import (
+    ArchiveResult,
     AutoSyncLifecycleLock,
     AutoSyncScheduler,
     AutoSyncState,
     AutoSyncWorkerRunning,
-    ArchiveResult,
     LocalWatcher,
     _is_network_transient_error,
     archive_conflict_loser,
     plan_conflict_resolutions,
     prune_conflict_archives,
 )
+from aikito.workspace.encrypted_sync import initialize_encrypted_workspace
 from aikito.workspace.payload import (
     FilePayload,
     TomlPayload,

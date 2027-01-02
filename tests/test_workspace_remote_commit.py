@@ -7,6 +7,7 @@ import json
 from dataclasses import FrozenInstanceError, replace
 
 import pytest
+from workspace_store_setup import publish_batch
 
 from aikito.workspace.payload import (
     FilePayload,
@@ -20,14 +21,13 @@ from aikito.workspace.payload import (
     inspect_payload,
     payload_hash,
 )
-from aikito.workspace.resource_state import local_resource_for_id
+from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_store import (
     CommitResult,
     InvalidContent,
     ReceiptCursor,
     RemoteSnapshot,
 )
-from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_wire import (
     build_commit_request,
     build_commit_result,
@@ -37,7 +37,7 @@ from aikito.workspace.remote_wire import (
     validate_commit_request,
     validate_commit_result,
 )
-from workspace_store_setup import publish_batch
+from aikito.workspace.resource_state import local_resource_for_id
 
 
 def mutation(identity="opaque-resource", payload=None, before=None):

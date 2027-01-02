@@ -1,4 +1,3 @@
-from layout_helpers import write_agents
 import base64
 import dataclasses
 import io
@@ -6,26 +5,16 @@ import json
 import os
 import sys
 import tempfile
-
 import time
 import tomllib
 import unittest
 from pathlib import Path
-from urllib.error import HTTPError, URLError
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError, URLError
+
+from layout_helpers import write_agents
 
 from aikito.agents import is_agent_installed
-from aikito.templating import load_agents_template
-from aikito.mcp.adapters.jsonc import _parse_jsonc
-from aikito.mcp.loader import _agent_detected
-from aikito.mcp.model import _MCPProbeError
-from aikito.mcp.probe import (
-    _LiveLoadingIndicator,
-    _list_remote_mcp_tools,
-    _post_mcp_message,
-    _response_message,
-)
-from aikito.mcp.redact import _redact_probe_error
 from aikito.mcp import (
     BACKUP_DIR,
     STATE_FILE,
@@ -58,6 +47,17 @@ from aikito.mcp import (
     update_jsonc_server,
     update_toml_server,
 )
+from aikito.mcp.adapters.jsonc import _parse_jsonc
+from aikito.mcp.loader import _agent_detected
+from aikito.mcp.model import _MCPProbeError
+from aikito.mcp.probe import (
+    _list_remote_mcp_tools,
+    _LiveLoadingIndicator,
+    _post_mcp_message,
+    _response_message,
+)
+from aikito.mcp.redact import _redact_probe_error
+from aikito.templating import load_agents_template
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -766,7 +766,7 @@ printf '%s\\n' 'callback: http://127.0.0.1/callback?code=secret'
         def failing_atomic_write(path, content, secure_permissions=False):
             call_count[0] += 1
             if call_count[0] == 2:
-                raise IOError("Disk write error")
+                raise OSError("Disk write error")
             return real_atomic_write(path, content, secure_permissions)
 
         with patch(
@@ -803,7 +803,7 @@ printf '%s\\n' 'callback: http://127.0.0.1/callback?code=secret'
 
         def fail_on_claude(path, content, secure_permissions=False):
             if Path(path) == claude_config:
-                raise IOError("Cannot write claude config")
+                raise OSError("Cannot write claude config")
             return real_atomic_write(path, content, secure_permissions)
 
         with patch("aikito.mcp.executor._atomic_write", side_effect=fail_on_claude):

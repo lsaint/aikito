@@ -1,4 +1,3 @@
-from layout_helpers import write_agents
 import io
 import os
 import shutil
@@ -6,8 +5,9 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-
 from unittest.mock import patch
+
+from layout_helpers import write_agents
 
 from aikito.bundled_skills import (
     directory_digest,
@@ -220,8 +220,8 @@ class BundledWorkspaceWriterLockTest(unittest.TestCase):
         self.assertFalse(lock_file.exists())
 
     def test_cli_sync_global_executes_apply_under_writer_lock(self) -> None:
-        from aikito.cli import sync_global_resources
         import aikito.cli
+        from aikito.cli import sync_global_resources
 
         lock_depth_during_apply = -1
         orig_execute = aikito.cli.execute_global_skills

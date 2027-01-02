@@ -611,7 +611,14 @@ def _collect_staged_stats(
     if has_head:
         status_res = _run_git(
             git_root,
-            ("diff", "--cached", "--name-status", "-z", "--no-renames", "--no-ext-diff"),
+            (
+                "diff",
+                "--cached",
+                "--name-status",
+                "-z",
+                "--no-renames",
+                "--no-ext-diff",
+            ),
         )
         if status_res.returncode != 0:
             return None
@@ -769,9 +776,7 @@ def _build_sync_entries(
     entries = []
     for change, rel, matched in resolved_changes:
         covered_files.update(matched)
-        action = _ACTION_TO_GIT_STATUS.get(
-            change.action, staged_stats[matched[0]][0]
-        )
+        action = _ACTION_TO_GIT_STATUS.get(change.action, staged_stats[matched[0]][0])
         shared = any(file_owners[p] > 1 for p in matched)
         total_add = 0
         total_del = 0
@@ -881,8 +886,7 @@ def _build_sync_commit_message(
             subject = f"sync: {len(entries)} changes ({action_summary})"
 
     body_lines = [
-        _format_entry_line(entry)
-        for entry in entries[:_MAX_SYNC_COMMIT_BODY_ENTRIES]
+        _format_entry_line(entry) for entry in entries[:_MAX_SYNC_COMMIT_BODY_ENTRIES]
     ]
     remaining = len(entries) - _MAX_SYNC_COMMIT_BODY_ENTRIES
     if remaining > 0:

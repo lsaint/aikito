@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import pytest
+from workspace_reconcile_smoke import _workspace
 
 from aikito.remote_cli import _explain_remote_error
 from aikito.workspace.pending_commit import PendingCommitStore
 from aikito.workspace.reconcile import WorkspaceReconcileError, run_reconciliation
 from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_store import QuotaExceeded
-from workspace_reconcile_smoke import _workspace
 
 LIMIT = 1024
 

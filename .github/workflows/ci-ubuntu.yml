@@ -33,6 +33,14 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Lint, format, and typecheck
+        run: |
+          PYTHON_BIN="${{ steps.python312.outputs.python-path }}"
+          uv pip install --system --python "$PYTHON_BIN" ruff==0.17.8 mypy==2.5.0
+          "$PYTHON_BIN" -m ruff check src tests
+          "$PYTHON_BIN" -m ruff format --check src tests
+          "$PYTHON_BIN" -m mypy src/aikito
+
       - name: Run unit tests on Python 3.12, 3.13, and 3.14
         run: |
           for PYTHON_BIN in "${{ steps.python312.outputs.python-path }}" "${{ steps.python313.outputs.python-path }}" "${{ steps.python314.outputs.python-path }}"; do

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import shutil
 import functools
+import shutil
 import tomllib
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator, Mapping
+from typing import Any
 
 from .compat import (
     _package_resource_dir,
@@ -80,10 +81,8 @@ def load_agent_document(aikito_dir: Path) -> Mapping[str, Any]:
             f"Aikito workspace directory not found: {aikito_dir}. "
             "Run 'aikito init workspace' to initialize."
         )
-    from .workspace.layout import (
-        WorkspaceLayoutError,
-        load_agent_document as load_layout_agents,
-    )
+    from .workspace.layout import WorkspaceLayoutError
+    from .workspace.layout import load_agent_document as load_layout_agents
 
     try:
         document = load_layout_agents(aikito_dir)
@@ -212,7 +211,7 @@ def is_agent_installed(
 class AgentRegistry:
     """Registry of configured Agents loaded from agents/*.toml."""
 
-    agents: dict[str, Agent]
+    agents: Mapping[str, Agent]
 
     @classmethod
     def from_document(cls, document: Mapping[str, Any], home: Path) -> AgentRegistry:
@@ -678,11 +677,9 @@ def resolve_targets(
     if resource_kind == "global_skills":
         canonical_source = home / ".agents" / "skills"
         grouped = _group_agent_paths(
-            (
-                (agent.skills_path, agent.name, agent.display_name)
-                for agent in registry.values()
-                if agent.skills_path is not None
-            )
+            (agent.skills_path, agent.name, agent.display_name)
+            for agent in registry.values()
+            if agent.skills_path is not None
         )
 
         targets: list[Target] = []
@@ -708,11 +705,9 @@ def resolve_targets(
     elif resource_kind == "global_instructions":
         canonical_source = aikito_dir / "global" / "AGENTS.md"
         grouped = _group_agent_paths(
-            (
-                (agent.instruction_path, agent.name, agent.display_name)
-                for agent in registry.values()
-                if agent.instruction_path is not None
-            )
+            (agent.instruction_path, agent.name, agent.display_name)
+            for agent in registry.values()
+            if agent.instruction_path is not None
         )
 
         targets = []
@@ -738,14 +733,14 @@ def resolve_targets(
     elif resource_kind == "project_instructions":
         if project_path is None:
             return ()
-        canonical_source = (
+        project_canonical_source = (
             aikito_dir / "projects" / project_name / "AGENTS.md"
             if project_name
             else None
         )
 
         is_project_overlay, _ = detect_team_instruction(
-            project_path, canonical_source, registry
+            project_path, project_canonical_source, registry
         )
 
         def _resolve_agent_instruction_path(agent_obj: Agent) -> Path:
@@ -757,14 +752,12 @@ def resolve_targets(
 
         grouped = _group_agent_paths(
             (
-                (
-                    _resolve_agent_instruction_path(agent),
-                    agent.name,
-                    agent.display_name,
-                )
-                for agent in registry.values()
-                if agent.project_instruction_path is not None
+                _resolve_agent_instruction_path(agent),
+                agent.name,
+                agent.display_name,
             )
+            for agent in registry.values()
+            if agent.project_instruction_path is not None
         )
 
         targets = []
@@ -775,7 +768,7 @@ def resolve_targets(
                 kind="consumer_link",
                 scope="project",
                 path=path,
-                canonical_source=canonical_source,
+                canonical_source=project_canonical_source,
                 consumers=names,
                 consumer_display_names=display_names,
                 consumer_agents=tuple(registry[name] for name in names),

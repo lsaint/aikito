@@ -6,26 +6,26 @@ import errno
 import http.client
 import socket
 import ssl
-from io import BytesIO
 from email.message import Message
+from io import BytesIO
 
 import pytest
 from http_remote_server import HTTPRemoteServer
+from test_workspace_remote_receipts import request
 from workspace_memory_remote import InMemoryRemote
 
 from aikito.workspace import remote_limits
-from aikito.workspace.remote_access import RemoteAccessDenied
 from aikito.workspace.http_transport import (
     HTTPTransport,
     https_request,
     parse_https_store_remote,
     read_bounded_response,
 )
+from aikito.workspace.remote_access import RemoteAccessDenied
 from aikito.workspace.remote_protocol import encode_read_request
 from aikito.workspace.remote_store import CommitOutcomeUnknown, StoreUnavailable
 from aikito.workspace.remote_transport import TransportNotDelivered, TransportRejected
 from aikito.workspace.serialized_remote import SerializedRemoteStore
-from test_workspace_remote_receipts import request
 
 
 @pytest.fixture

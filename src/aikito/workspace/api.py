@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ..doctor import run_doctor
 from ..plan_observation import OperationEffect, PlanOperationView
+from ..subagent_adapters import SubagentConfigError
 from .inspection import create_inspection_context
 from .paths import resolve_workspace
 from .sync import build_workspace_sync_plan
@@ -248,7 +249,7 @@ class Workspace:
             try:
                 subs = inspection.subagent_definitions
                 subagents_set.update(subs.keys())
-            except Exception:
+            except (OSError, ValueError, SubagentConfigError):
                 pass
         if subagents_dir.is_dir():
             for p in subagents_dir.glob("*.md"):

@@ -1,9 +1,9 @@
 """Command line interface argument parsing and grammar definitions for Aikito."""
 
 import argparse
-from importlib import import_module
 import os
 import sys
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 

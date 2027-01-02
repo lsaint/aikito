@@ -1,4 +1,3 @@
-from layout_helpers import read_subagents, write_agents
 import io
 import json
 import os
@@ -10,6 +9,8 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import read_subagents, write_agents
 
 import aikito.add
 from aikito.add import (
@@ -1004,7 +1005,7 @@ Body content.
 
             def failing_write(data):
                 orig_write(data[:5])
-                raise IOError("Interrupted disk write")
+                raise OSError("Interrupted disk write")
 
             tf.write = failing_write
             return tf

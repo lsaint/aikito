@@ -8,12 +8,12 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from test_workspace_remote_receipts import request, resolve
 
 from aikito.workspace import transactions
-from aikito.workspace.remote import FilesystemRemote, REMOTE_STATE
+from aikito.workspace.remote import REMOTE_STATE, FilesystemRemote
 from aikito.workspace.remote_store import CommitOutcomeUnknown, RecoveryRequired
 from aikito.workspace.remote_wire import build_commit_result
-from test_workspace_remote_receipts import request, resolve
 
 
 class SimulatedCrash(BaseException):

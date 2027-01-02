@@ -5,10 +5,11 @@ from dataclasses import replace
 
 import pytest
 from http_remote_server import HTTPRemoteServer
+from test_workspace_remote_receipts import request
 from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
-from test_workspace_remote_receipts import request
 
+from aikito.workspace.reconcile import WorkspaceReconcileError
 from aikito.workspace.remote_access import RemoteAccessDenied, RemoteBindingError
 from aikito.workspace.remote_binding import (
     RemoteAuth,
@@ -17,13 +18,12 @@ from aikito.workspace.remote_binding import (
 from aikito.workspace.remote_factory import (
     bind_remote,
     open_bound_remote,
-    verify_remote_binding,
     resolve_credential,
+    verify_remote_binding,
 )
-from aikito.workspace.remote_store import StoreIdentityMismatch
 from aikito.workspace.remote_protocol import Operation, decode_request
-from aikito.workspace.reconcile import WorkspaceReconcileError
-from aikito.workspace.resource_state import REMOTE_BINDING_STATE, PENDING_COMMIT_STATE
+from aikito.workspace.remote_store import StoreIdentityMismatch
+from aikito.workspace.resource_state import PENDING_COMMIT_STATE, REMOTE_BINDING_STATE
 
 AUTH = RemoteAuth("bearer_env", "AIKITO_REMOTE_TOKEN")
 TOKEN = "binding-test-secret"

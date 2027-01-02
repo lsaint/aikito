@@ -12,8 +12,28 @@ import tempfile
 import tomllib
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from ..templating import BUNDLED_SKILL_NAMES
+from .canonical_toml import TomlValue, canonical_value
+from .resources import (
+    Resource,
+    ResourcePart,
+    WorkspaceSnapshot,
+    fingerprint_resource,
+    has_credential_bytes,
+    inspect_resource_content,
+    is_shared_resource,
+    physical_kind,
+    scan_credentials,
+    snapshot_workspace,
+    value_fingerprint,
+)
+from .toml_render import (
+    document_values,
+    render_merged_files,
+    render_sync_file,
+)
 from .transactions import (
     Change,
     PathPolicy,
@@ -21,25 +41,6 @@ from .transactions import (
     apply,
     entry_type,
     version_at,
-)
-from .canonical_toml import TomlValue, canonical_value
-from .toml_render import (
-    document_values,
-    render_merged_files,
-    render_sync_file,
-)
-from .resources import (
-    Resource,
-    WorkspaceSnapshot,
-    ResourcePart,
-    fingerprint_resource,
-    inspect_resource_content,
-    is_shared_resource,
-    physical_kind,
-    snapshot_workspace,
-    scan_credentials,
-    value_fingerprint,
-    has_credential_bytes,
 )
 
 
@@ -112,7 +113,7 @@ def credential_resources(
             # Credential policy tracks transport bytes: use the same canonical
             # encoding as payload.credential_payload, never file rendering.
             if has_credential_bytes(
-                f"{key} = {canonical_value(value.value)}\n".encode("utf-8")
+                f"{key} = {canonical_value(value.value)}\n".encode()
             ):
                 result.add(identity)
             continue
@@ -183,7 +184,7 @@ def toml_conflicts(
     deletions: set[str],
 ) -> dict[str, str]:
     """Reject field merges that cannot coexist as one typed TOML document."""
-    rejected = {}
+    rejected: dict[str, str] = {}
     while True:
         values = {
             key: value for key, value in target.values.items() if key not in deletions
@@ -219,7 +220,7 @@ def reference_conflicts(
     """Skip invalid changes and their dependents until the result is valid."""
     changes = set(changes)
     deletions = set(deletions or ())
-    rejected = {}
+    rejected: dict[str, str] = {}
     while True:
         result = dict(target)
         result.update((key, source[key]) for key in changes)
@@ -296,16 +297,16 @@ def _validate_subagent_batch(
     without an Agent definition in the resulting workspace stay portable,
     matching runtime reads; registered platforms validate strictly.
     """
+    from ..agents import AgentRegistryError
+    from ..subagent_adapters import SubagentConfigError
     from ..subagent_validation import (
         definitions_from_document,
         validate_subagent_metadata,
     )
-    from ..subagent_adapters import SubagentConfigError
-    from ..agents import AgentRegistryError
     from .layout import parse_subagent_file
 
     try:
-        document = {"agents": {}}
+        document: dict[str, dict[str, Any]] = {"agents": {}}
         for key, resource in expected.items():
             if resource.kind == "agent":
                 document["agents"].update(
@@ -401,6 +402,7 @@ def prepare_resource_writes(
     _, merges = partition_writes(writes)
     if merges and not sync and content.workspace_root is None:
         raise WorkspaceCoreError("Shared TOML writes require workspace content")
+    rendered: dict[Path, str | None]
     if sync:
         rendered = {}
         for relative, grouped in by_path.items():
@@ -424,22 +426,22 @@ def prepare_resource_writes(
                     text, grouped, content.values, expected
                 )
     else:
-        rendered = (
-            render_merged_files(content.workspace_root, target, merges)
-            if merges
-            else {}
-        )
+        if merges:
+            assert content.workspace_root is not None
+            rendered = dict(render_merged_files(content.workspace_root, target, merges))
+        else:
+            rendered = {}
     changes = []
     for relative, grouped in sorted(by_path.items()):
         kind, current = storage[relative]
         if relative in rendered:
-            text = rendered[relative]
+            rendered_text = rendered[relative]
             source = None
             after = None
-            if text is not None:
+            if rendered_text is not None:
                 source = staging / relative
                 source.parent.mkdir(parents=True, exist_ok=True)
-                source.write_text(text, encoding="utf-8")
+                source.write_text(rendered_text, encoding="utf-8")
                 after = fingerprint_resource(source, kind)
         elif all(write.fingerprint is None for write in grouped):
             source = None
@@ -451,6 +453,7 @@ def prepare_resource_writes(
             if len(paths) != 1 or None in paths:
                 raise WorkspaceCoreError(f"Missing or conflicting content: {relative}")
             source = paths.pop()
+            assert source is not None
             if kind == "skill" and entry_type(source / "SKILL.md") != "file":
                 raise WorkspaceCoreError(
                     f"Skill content lacks a regular SKILL.md: {grouped[0].id}"

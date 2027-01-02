@@ -11,8 +11,8 @@ import json
 from .completion_schema import (
     COMPLETION_CANDIDATE_CATEGORIES,
     flatten_cli_schema,
-    get_cli_schema as _get_schema,
 )
+from .completion_schema import get_cli_schema as _get_schema
 
 
 def generate_powershell(parser: argparse.ArgumentParser | None = None) -> str:

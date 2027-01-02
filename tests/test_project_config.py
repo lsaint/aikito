@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
-import tempfile
 from unittest.mock import patch
 
 from aikito.project_config import (

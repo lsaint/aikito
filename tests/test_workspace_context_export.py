@@ -25,12 +25,12 @@ from aikito.workspace.encrypted_remote import (
 )
 from aikito.workspace.payload import FilePayload, decode_payload, encode_payload
 from aikito.workspace.remote_wire import _canonical, _decode_descriptor
-from aikito.workspace.resource_state import decode_resources
-from aikito.workspace.transactions import WorkspaceCoreError
 from aikito.workspace.resource_collections import (
     collection_for_resource,
     parse_collection,
 )
+from aikito.workspace.resource_state import decode_resources
+from aikito.workspace.transactions import WorkspaceCoreError
 
 pytest.importorskip("cryptography.hazmat.primitives.hpke")
 

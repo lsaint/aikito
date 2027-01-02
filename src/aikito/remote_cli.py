@@ -12,6 +12,7 @@ import ssl
 import sys
 import time
 import warnings
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -167,8 +168,12 @@ def _checkout_status_summary(project_apply: dict[str, Any], running: bool) -> st
     summary = " · ".join(parts) or "None configured"
     checked = project_apply.get("last_checked")
     try:
-        age = (datetime.now(UTC) - datetime.fromisoformat(checked)).total_seconds()
-    except (TypeError, ValueError):
+        age = (
+            (datetime.now(UTC) - datetime.fromisoformat(checked)).total_seconds()
+            if isinstance(checked, str)
+            else float("inf")
+        )
+    except ValueError:
         age = float("inf")
     if not running:
         summary += " (last results; service stopped)"
@@ -469,14 +474,16 @@ def cmd_remote_sync(args: argparse.Namespace) -> None:
     dry_run = getattr(args, "dry_run", False)
     verbose = getattr(args, "verbose", False)
 
-    on_progress = None
+    on_progress: Callable[[str | None], None] | None = None
     if sys.stdout.isatty():
 
-        def on_progress(stage: str | None) -> None:
+        def _report_progress(stage: str | None) -> None:
             width = max(1, shutil.get_terminal_size().columns - 1)
             line = f"{stage}..."[:width] if stage else ""
             sys.stdout.write(f"\r{line}\033[K")
             sys.stdout.flush()
+
+        on_progress = _report_progress
 
     try:
         try:
@@ -729,51 +736,51 @@ def _follow_log(log_path: Path) -> None:
             while not log_path.exists():
                 time.sleep(0.5)
 
-        f = open(log_path, "r", encoding="utf-8", errors="replace")
-        try:
-            f.seek(0, io.SEEK_END)
-            current_stat = os.fstat(f.fileno())
-            current_inode = getattr(current_stat, "st_ino", None)
-            current_mtime = getattr(current_stat, "st_mtime_ns", 0)
+        seek_to_end = True
+        while True:
+            try:
+                with open(log_path, encoding="utf-8", errors="replace") as f:
+                    if seek_to_end:
+                        f.seek(0, io.SEEK_END)
+                        seek_to_end = False
+                    current_stat = os.fstat(f.fileno())
+                    current_inode = getattr(current_stat, "st_ino", None)
+                    current_mtime = getattr(current_stat, "st_mtime_ns", 0)
 
-            while True:
-                line = f.readline()
-                if line:
-                    current_mtime = getattr(os.fstat(f.fileno()), "st_mtime_ns", 0)
-                    sys.stdout.write(f"  {line}")
-                    sys.stdout.flush()
-                else:
-                    time.sleep(0.25)
-                    if log_path.exists():
-                        try:
-                            new_stat = log_path.stat()
-                            reopened = False
-                            if (
-                                current_inode is not None
-                                and new_stat.st_ino != current_inode
-                            ) or new_stat.st_size < f.tell():
-                                reopened = True
-                            elif (
-                                new_stat.st_size == f.tell()
-                                and getattr(new_stat, "st_mtime_ns", 0) > current_mtime
-                            ):
-                                # On Windows with copytruncate rotation, file may be rewritten
-                                # with new content of similar length; rewind to catch new lines.
-                                reopened = True
+                    while True:
+                        line = f.readline()
+                        if line:
+                            current_mtime = getattr(
+                                os.fstat(f.fileno()), "st_mtime_ns", 0
+                            )
+                            sys.stdout.write(f"  {line}")
+                            sys.stdout.flush()
+                        else:
+                            time.sleep(0.25)
+                            if log_path.exists():
+                                try:
+                                    new_stat = log_path.stat()
+                                    reopened = False
+                                    if (
+                                        current_inode is not None
+                                        and new_stat.st_ino != current_inode
+                                    ) or new_stat.st_size < f.tell():
+                                        reopened = True
+                                    elif (
+                                        new_stat.st_size == f.tell()
+                                        and getattr(new_stat, "st_mtime_ns", 0)
+                                        > current_mtime
+                                    ):
+                                        # On Windows with copytruncate rotation, file may be rewritten
+                                        # with new content of similar length; rewind to catch new lines.
+                                        reopened = True
 
-                            if reopened:
-                                f.close()
-                                f = open(
-                                    log_path, "r", encoding="utf-8", errors="replace"
-                                )
-                                current_stat = os.fstat(f.fileno())
-                                current_inode = getattr(current_stat, "st_ino", None)
-                                current_mtime = getattr(current_stat, "st_mtime_ns", 0)
-                                continue
-                        except OSError:
-                            pass
-        finally:
-            f.close()
+                                    if reopened:
+                                        break
+                                except OSError:
+                                    pass
+            except OSError:
+                time.sleep(0.25)
     except KeyboardInterrupt:
         pass
 

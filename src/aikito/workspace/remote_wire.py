@@ -158,8 +158,8 @@ def validate_commit_request(request: CommitRequest) -> None:
         raise InvalidContent("Noncanonical commit model")
     if commit_request_digest(request) != request.mutation_digest:
         raise InvalidContent("Commit request digest mismatch")
-    for mutation in request.mutations:
-        if request.expected.resources.get(mutation.id) != mutation.before:
+    for item in request.mutations:
+        if request.expected.resources.get(item.id) != item.before:
             raise InvalidContent("Mutation before descriptor differs from expected")
 
 

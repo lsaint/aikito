@@ -8,7 +8,6 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import List
 
 from .memory import ensure_safe_path
 
@@ -22,18 +21,18 @@ class InboxNoteRow:
 
 
 class InboxTargetConflictError(Exception):
-    def __init__(self, target: str, candidates: List[Path]):
+    def __init__(self, target: str, candidates: list[Path]):
         super().__init__(f"Multiple inbox notes match '{target}'")
         self.target = target
         self.candidates = candidates
 
 
-def find_inbox_files(inbox_dir: Path) -> List[Path]:
+def find_inbox_files(inbox_dir: Path) -> list[Path]:
     """Find all valid markdown notes in the inbox directory."""
     if not inbox_dir.is_dir():
         return []
 
-    files: List[Path] = []
+    files: list[Path] = []
     for p in inbox_dir.rglob("*.md"):
         if p.is_file() and not p.name.startswith("."):
             try:
@@ -46,10 +45,10 @@ def find_inbox_files(inbox_dir: Path) -> List[Path]:
     return sorted(files)
 
 
-def collect_inbox_rows(inbox_dir: Path) -> List[InboxNoteRow]:
+def collect_inbox_rows(inbox_dir: Path) -> list[InboxNoteRow]:
     """Collect inbox note rows sorted by modification time descending."""
     files = find_inbox_files(inbox_dir)
-    rows: List[InboxNoteRow] = []
+    rows: list[InboxNoteRow] = []
 
     for f in files:
         try:
@@ -93,7 +92,7 @@ def resolve_inbox_target(inbox_dir: Path, target: str) -> Path:
         print("Run 'aikito show inbox' to view available inbox files.", file=sys.stderr)
         sys.exit(1)
 
-    matched: List[Path] = []
+    matched: list[Path] = []
     seen_paths = set()
 
     def add_match(file_path: Path) -> None:

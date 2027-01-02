@@ -11,6 +11,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from aikito.compat import safe_symlink
+from aikito.skill_artifacts import SKILL_EXECUTABLE_METADATA
 from aikito.skill_plan import (
     CandidatePathCAS,
     SkillOperation,
@@ -32,7 +33,6 @@ from aikito.skill_state import (
     save_project_skill_state,
     write_transaction_journal,
 )
-from aikito.skill_artifacts import SKILL_EXECUTABLE_METADATA
 
 
 class SkillRuntimeExecutionTests(TestCase):

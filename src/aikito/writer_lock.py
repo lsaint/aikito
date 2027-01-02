@@ -13,8 +13,12 @@ from typing import Any
 
 if sys.platform != "win32":
     import fcntl
+
+    msvcrt: Any = None
 else:
     import msvcrt
+
+    fcntl: Any = None
 
 from .compat import (
     check_directory_permissions,
@@ -116,7 +120,8 @@ class WorkspaceWriterLock:
                     f"Writer lock file is a reparse point or symlink: {self.lock_path}"
                 )
 
-            f = open(self.lock_path, "a+", encoding="utf-8")
+            # Lock file handle stays open across re-entrant lock lifetime until release().
+            f = open(self.lock_path, "a+", encoding="utf-8")  # noqa: SIM115
             try:
                 secure_file_permissions(self.lock_path)
                 if not is_windows():
@@ -154,7 +159,7 @@ class WorkspaceWriterLock:
                             try:
                                 f.seek(0)
                                 msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-                            except Exception:
+                            except OSError:
                                 pass
                     finally:
                         f.close()

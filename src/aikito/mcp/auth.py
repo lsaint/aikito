@@ -7,8 +7,9 @@ import subprocess
 import sys
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from ..compat import resolve_executable
 from .adapters import _entry_matches_desired, _read_entry
@@ -130,13 +131,14 @@ def authenticate_mcp(
             env=environment,
         )
 
-        if process.stdout is None:
+        stdout = process.stdout
+        if stdout is None:
             raise MCPConfigError("Authentication command output is unavailable")
 
         lines: queue.Queue[str | None] = queue.Queue()
 
         def read_output() -> None:
-            for line in process.stdout:
+            for line in stdout:
                 lines.put(line.rstrip())
             lines.put(None)
 
@@ -169,7 +171,7 @@ def authenticate_mcp(
 
         reader.join(timeout=1)
         return_code = process.wait()
-        process.stdout.close()
+        stdout.close()
 
     if not seen_urls:
         output(

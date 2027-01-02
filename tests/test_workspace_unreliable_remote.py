@@ -5,14 +5,19 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
+from test_workspace_remote_receipts import mutation, request
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_smoke import _workspace
+from workspace_unreliable_remote import Fault, Gate, UnreliableRemote
 
 from aikito.skill_state import WorkspaceWriterLock
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.commit_recovery import recover_pending
-from aikito.workspace.payload import encode_payload
 from aikito.workspace.payload import (
     ResourceDescriptor,
     ResourceMutation,
     TomlPayload,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.pending_commit import PendingCommitStore
@@ -23,11 +28,6 @@ from aikito.workspace.remote_wire import validate_commit_result
 from aikito.workspace.replica_state import load_replica_state
 from aikito.workspace.resource_state import REPLICA_STATE
 from aikito.workspace.resources import value_fingerprint
-from aikito.workspace.canonical_toml import TomlValue
-from test_workspace_remote_receipts import mutation, request
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_smoke import _workspace
-from workspace_unreliable_remote import Fault, Gate, UnreliableRemote
 
 
 @pytest.fixture(params=("memory", "filesystem"))

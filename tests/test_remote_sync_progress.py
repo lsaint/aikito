@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import pytest
 
-from aikito.remote_cli import cmd_remote_sync
 from aikito.global_auto_apply import AutoGlobalResult
+from aikito.remote_cli import cmd_remote_sync
 
 
 class Terminal(io.StringIO):

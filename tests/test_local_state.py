@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import json
-
 from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
+from local_state_doctor_smoke import state_file
 
 from aikito.doctor import check_local_state, run_doctor_fixes
 from aikito.local_state import clean_local_state, inspect_local_state
-from local_state_doctor_smoke import state_file
 
 
 def test_doctor_reports_stale_files_read_only_and_fix_preserves_other_state(tmp_path):
@@ -161,6 +160,7 @@ def test_unverifiable_transaction_storage_blocks_cleanup(tmp_path):
 
 def test_temporary_path_resolution_and_unc_handling(tmp_path):
     from pathlib import Path
+
     from aikito.local_state import _resolve_existing_parent, _strip_unc, _temporary
 
     assert _strip_unc(Path(r"\\?\C:\Temp\test")) == Path(r"C:\Temp\test")

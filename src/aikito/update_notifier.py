@@ -125,7 +125,7 @@ def read_cache(cache_path: Path | None = None) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if isinstance(data, dict):
             return data

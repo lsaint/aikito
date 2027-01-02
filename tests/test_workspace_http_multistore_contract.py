@@ -6,7 +6,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from workspace_external_contract import (
     STORES,
     access_rejections,

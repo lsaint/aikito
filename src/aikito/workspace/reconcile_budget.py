@@ -15,19 +15,19 @@ from . import remote_limits
 from .remote_protocol import (
     commit_envelope_size,
     descriptor_entry_size,
-    fetch_entry_size,
-    json_string_size,
-    mutation_size,
     encode_fetch_request,
     encode_fetch_response,
     encode_read_response,
+    fetch_entry_size,
+    json_string_size,
+    mutation_size,
 )
 from .remote_store import InvalidContent
 
 if TYPE_CHECKING:
-    from .reconcile import ReconcileItem
-    from .remote_store import RemoteSnapshot, ReceiptCursor
     from .payload import ResourceDescriptor
+    from .reconcile import ReconcileItem
+    from .remote_store import ReceiptCursor, RemoteSnapshot
 
 
 CHANGES = frozenset({"CREATE", "UPDATE", "DELETE"})
@@ -35,7 +35,7 @@ CHANGES = frozenset({"CREATE", "UPDATE", "DELETE"})
 
 def operation_dependencies(items, local, remote) -> dict[str, set[str]]:
     operations = {item.id: item for item in items if item.action in CHANGES}
-    dependencies = {key: set() for key in operations}
+    dependencies: dict[str, set[str]] = {key: set() for key in operations}
     for key, item in operations.items():
         source, target = (remote, local) if item.target == "local" else (local, remote)
         if item.after is not None:
@@ -75,7 +75,7 @@ def atomic_groups(dependencies: dict[str, set[str]]) -> tuple[tuple[str, ...], .
                     for key in sorted(dependencies[node], reverse=True)
                     if key not in seen
                 )
-    reverse = {key: set() for key in dependencies}
+    reverse: dict[str, set[str]] = {key: set() for key in dependencies}
     for node, edges in dependencies.items():
         for edge in edges:
             reverse[edge].add(node)
@@ -83,33 +83,36 @@ def atomic_groups(dependencies: dict[str, set[str]]) -> tuple[tuple[str, ...], .
     for start in reversed(finished):
         if start in seen:
             continue
-        group, stack = [], [start]
+        group_nodes: list[str] = []
+        dfs_stack: list[str] = [start]
         seen.add(start)
-        while stack:
-            node = stack.pop()
-            group.append(node)
+        while dfs_stack:
+            node = dfs_stack.pop()
+            group_nodes.append(node)
             for edge in sorted(reverse[node], reverse=True):
                 if edge not in seen:
                     seen.add(edge)
-                    stack.append(edge)
-        groups.append(tuple(sorted(group)))
+                    dfs_stack.append(edge)
+        groups.append(tuple(sorted(group_nodes)))
     owner = {key: group for group in groups for key in group}
     required = {
         group: {owner[edge] for key in group for edge in dependencies[key]} - {group}
         for group in groups
     }
-    followers = {group: set() for group in groups}
-    for group, edges in required.items():
-        for edge in edges:
-            followers[edge].add(group)
-    ready = [group for group in groups if not required[group]]
+    followers: dict[tuple[str, ...], set[tuple[str, ...]]] = {
+        group: set() for group in groups
+    }
+    for group_key, req_edges in required.items():
+        for req_edge in req_edges:
+            followers[req_edge].add(group_key)
+    ready: list[tuple[str, ...]] = [group for group in groups if not required[group]]
     heapq.heapify(ready)
-    result = []
+    result: list[tuple[str, ...]] = []
     while ready:
-        group = heapq.heappop(ready)
-        result.append(group)
-        for follower in sorted(followers[group]):
-            required[follower].remove(group)
+        current_group = heapq.heappop(ready)
+        result.append(current_group)
+        for follower in sorted(followers[current_group]):
+            required[follower].remove(current_group)
             if not required[follower]:
                 heapq.heappush(ready, follower)
     return tuple(result)
@@ -324,7 +327,7 @@ def select_round(
         )
     )
     by_id = {item.id: item for item in items}
-    selected = set()
+    selected: set[str] = set()
     budget = _RoundBudget(snapshot, descriptors, cursor, _wire)
     for group in atomic_groups(dependencies):
         active = {key for key in group if by_id[key].action in CHANGES}

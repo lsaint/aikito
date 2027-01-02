@@ -5,12 +5,13 @@ and preservation of unmanaged regular files and external symlinks.
 """
 
 from __future__ import annotations
-from layout_helpers import write_agents
 
 import tempfile
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
+
+from layout_helpers import write_agents
 
 from aikito.cli import sync_global_resources
 from aikito.compat import safe_symlink

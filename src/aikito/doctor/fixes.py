@@ -111,8 +111,8 @@ def run_doctor_fixes(aikito_dir: Path, home: Path | None = None) -> list[str]:
     try:
         projects = collect_project_summaries(aikito_dir, resolved_home)
         has_overlay = _has_overlay_projects(projects)
-        status, _ = check_global_overlay_guidance_status(global_agents)
-        if (has_overlay and status != "OK") or status == "CORRUPTED":
+        overlay_status, _ = check_global_overlay_guidance_status(global_agents)
+        if (has_overlay and overlay_status != "OK") or overlay_status == "CORRUPTED":
             ok, msg = ensure_global_overlay_guidance(global_agents, force_recover=True)
             if ok and msg:
                 fixes.append(msg)

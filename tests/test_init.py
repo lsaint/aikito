@@ -6,12 +6,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from aikito.agents import load_agent_definitions
 from aikito.init import (
     init_project,
     init_workspace,
     project_sync_validation_error,
 )
-from aikito.agents import load_agent_definitions
 from aikito.mcp import load_agent_specs
 from aikito.status import get_status_report_data
 from aikito.templating import (

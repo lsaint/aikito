@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from workspace_reconcile_backend import BACKEND_FACTORIES
 
 import aikito.workspace.payload_io as payload_io
 import aikito.workspace.reconcile as reconcile
@@ -22,7 +23,6 @@ from aikito.workspace.reconcile import (
     run_reconciliation,
 )
 from aikito.workspace.resource_state import REPLICA_STATE
-from workspace_reconcile_backend import BACKEND_FACTORIES
 from aikito.workspace.resources import snapshot_workspace
 from aikito.workspace.skill_metadata import (
     read_executable_metadata,

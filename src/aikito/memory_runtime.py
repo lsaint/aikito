@@ -19,6 +19,7 @@ from typing import Any
 from .compat import safe_symlink
 from .diagnostics import Finding, is_error_finding
 from .git_ops import add_git_exclude_entries, is_git_repository
+from .inspection import InspectionStatus, ResourceInspectionView
 from .link import (
     LinkOperation,
     apply_link_operation,
@@ -26,7 +27,6 @@ from .link import (
     observe_link_operation,
 )
 from .plan_observation import PlanObservation, PlanOperationView
-from .inspection import InspectionStatus, ResourceInspectionView
 
 
 @dataclass(frozen=True)
@@ -1376,10 +1376,10 @@ def execute_memory_plan(
                 print(f"[LINK] {create_op.target_path} -> {create_op.canonical_path}")
             continue
 
-        res = apply_link_operation(
+        link_res = apply_link_operation(
             op, dry_run=dry_run, verbose=verbose, quiet_unchanged=quiet_unchanged
         )
-        if not res.success:
+        if not link_res.success:
             return MemoryExecutionResult(
                 operations=plan.operations,
                 success=False,
@@ -1387,7 +1387,7 @@ def execute_memory_plan(
                 skipped_count=skipped,
                 noop_count=noop,
                 conflict_count=conflicts + 1,
-                error_message=res.error_message
+                error_message=link_res.error_message
                 or f"Failed to apply memory operation on {op.target_path}",
             )
 
@@ -1409,7 +1409,7 @@ def execute_memory_plan(
             if (
                 is_git_repository(co_dir)
                 and op.action in ("CREATE", "NOOP")
-                and (op.target_path.is_symlink() or res.applied)
+                and (op.target_path.is_symlink() or link_res.applied)
             ):
                 if not add_git_exclude_entries(co_dir, [".agents/memory"]):
                     print(
@@ -1417,7 +1417,7 @@ def execute_memory_plan(
                         file=sys.stderr,
                     )
 
-        if res.applied:
+        if link_res.applied:
             applied += 1
         elif op.action == "NOOP":
             noop += 1

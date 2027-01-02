@@ -4,13 +4,34 @@ import argparse
 import sys
 from pathlib import Path
 
-from .workspace.auto_sync import load_worker_status
 from .bundled_skills import print_bundled_skill_notice
+from .cli_parser import resolve_color_flags
+from .compat import safe_relative_path
+from .config import get_inbox_path
+from .context_footprint import format_instruction_size
 from .global_approval import global_approval_error
 from .global_auto_apply import reconcile_local_global
 from .global_skills import load_global_skills_list
-from .cli_parser import resolve_color_flags
-from .compat import safe_relative_path
+from .inbox import collect_inbox_rows, resolve_inbox_target_for_command
+from .mcp import MCPConfigError
+from .memory import resolve_memory_target_for_command
+from .project import ProjectSummary
+from .render import (
+    render_agent_mcp_table,
+    render_agent_subagent_table,
+    render_inbox_table,
+    render_instruction_agent_status,
+    render_key_value_fields,
+    render_mcp_details,
+    render_mcp_runtime_table,
+    render_mcp_status_table,
+    render_memory_notes_table,
+    render_project_detail,
+    render_projects_table,
+    render_skills_table,
+    render_subagent_details,
+    render_subagents_status_table,
+)
 from .resolve import (
     ProjectContextConflictError,
     collect_global_instruction_status,
@@ -23,39 +44,18 @@ from .resolve import (
     resolve_skill_target_for_command,
     resolve_subagent_target_for_command,
 )
-from .context_footprint import format_instruction_size
-from .memory import resolve_memory_target_for_command
-from .mcp import MCPConfigError
-from .project import ProjectSummary
-from .config import get_inbox_path
-from .inbox import collect_inbox_rows, resolve_inbox_target_for_command
-from .render import (
-    render_agent_mcp_table,
-    render_agent_subagent_table,
-    render_mcp_details,
-    render_mcp_runtime_table,
-    render_subagent_details,
-    render_instruction_agent_status,
-    render_key_value_fields,
-    render_inbox_table,
-    render_mcp_status_table,
-    render_memory_notes_table,
-    render_project_detail,
-    render_projects_table,
-    render_skills_table,
-    render_subagents_status_table,
-)
 from .status import (
     collect_mcp_details,
     collect_mcp_matrix,
     collect_mcp_runtime,
-    collect_subagent_details,
     collect_memory_notes_rows,
     collect_memory_status_rows,
     collect_skills_rows,
+    collect_subagent_details,
     collect_subagents_matrix,
 )
 from .subagent import SubagentConfigError
+from .workspace.auto_sync import load_worker_status
 from .workspace.inspection import create_inspection_context
 from .workspace.paths import resolve_workspace
 
@@ -378,7 +378,7 @@ def cmd_show_mcp(args: argparse.Namespace) -> None:
         # - show mcp --agent <agent>: list of MCP servers on specific agent
         if (agent_target is not None) or (target and agent_flag_passed):
             try:
-                rows = collect_mcp_details(
+                detail_rows = collect_mcp_details(
                     aikito_dir=aikito_dir,
                     home=home,
                     server_target=target,
@@ -386,15 +386,15 @@ def cmd_show_mcp(args: argparse.Namespace) -> None:
                 )
             except ValueError as exc:
                 raise MCPConfigError(str(exc)) from exc
-            if not rows:
+            if not detail_rows:
                 selection = "/".join(value for value in (agent_target, target) if value)
                 raise MCPConfigError(f"No MCP configuration found for '{selection}'")
             if agent_target and not target:
-                first = rows[0]
-                managed = [row for row in rows if row.source == "managed"]
+                first = detail_rows[0]
+                managed = [row for row in detail_rows if row.source == "managed"]
                 synced = sum(row.status == "OK" for row in managed)
                 drifted = sum(row.status == "DRIFT" for row in managed)
-                unmanaged = sum(row.source == "unmanaged" for row in rows)
+                unmanaged = sum(row.source == "unmanaged" for row in detail_rows)
                 print(
                     render_key_value_fields(
                         [
@@ -411,12 +411,12 @@ def cmd_show_mcp(args: argparse.Namespace) -> None:
                     )
                 )
                 print()
-                print(render_agent_mcp_table(rows, use_unicode, use_color))
+                print(render_agent_mcp_table(detail_rows, use_unicode, use_color))
             else:
                 print(
                     render_mcp_details(
-                        rows,
-                        str(aikito_dir / "mcps" / f"{rows[0].server_name}.toml"),
+                        detail_rows,
+                        str(aikito_dir / "mcps" / f"{detail_rows[0].server_name}.toml"),
                         use_unicode,
                         use_color,
                     )

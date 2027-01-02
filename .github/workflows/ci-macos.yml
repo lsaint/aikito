@@ -27,7 +27,7 @@ jobs:
         run: uv pip install --system pytest pytest-xdist '.[encrypted]'
 
       - name: Run macOS platform and CLI unit tests
-        run: python -m pytest -n auto tests/test_compat.py tests/test_cli.py tests/test_workspace_native_keys.py tests/test_remote_key_cli.py
+        run: python -m pytest -n auto tests/test_compat.py tests/test_cli.py tests/test_cli_show.py tests/test_cli_edit.py tests/test_cli_cwd.py tests/test_workspace_native_keys.py tests/test_remote_key_cli.py
 
       - name: Set isolated HOME for smoke tests
         run: |

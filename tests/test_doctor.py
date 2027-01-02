@@ -1,4 +1,3 @@
-from layout_helpers import write_agents
 import json
 import tempfile
 import tomllib
@@ -7,6 +6,10 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from layout_helpers import write_agents
+
+from aikito.config_runtime import ConfigOperation, ConfigTarget
+from aikito.diagnostics import Finding, FindingAction
 from aikito.doctor import (
     check_adoption,
     check_config_syntax,
@@ -19,7 +22,11 @@ from aikito.doctor import (
     check_symlinks,
     run_doctor,
 )
-from aikito.diagnostics import Finding, FindingAction
+from aikito.instructions import (
+    OVERLAY_INSTRUCTION_BLOCK_START,
+    OVERLAY_MANAGED_BLOCK,
+    get_global_instruction_path,
+)
 from aikito.link import (
     SymlinkVerdict,
     classify_symlink,
@@ -30,12 +37,6 @@ from aikito.render import (
     DoctorReport,
     DoctorSection,
     render_doctor_report,
-)
-from aikito.config_runtime import ConfigOperation, ConfigTarget
-from aikito.instructions import (
-    OVERLAY_INSTRUCTION_BLOCK_START,
-    OVERLAY_MANAGED_BLOCK,
-    get_global_instruction_path,
 )
 from aikito.subagent import SubagentPlan
 

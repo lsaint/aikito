@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
+from layout_helpers import write_agents
 
 from aikito.agents import load_agent_definitions
 from aikito.subagent import (
@@ -15,8 +16,6 @@ from aikito.subagent import (
 )
 from aikito.subagent_adapters import SubagentConfigError, get_subagent_adapter
 from aikito.subagent_validation import validate_platform_opts
-from layout_helpers import write_agents
-
 
 GOLDEN = json.loads(
     (Path(__file__).parent / "fixtures/subagent-adapter-parity.json").read_text(

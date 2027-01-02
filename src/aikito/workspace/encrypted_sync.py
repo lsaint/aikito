@@ -40,7 +40,8 @@ from .payload_io import capture_resources
 from .reconcile_budget import fetch_response_size
 from .recovery_codes import save_recovery_code
 from .remote_binding import load_remote_binding
-from .remote_client import BoundRemoteReader, open_remote as _open_remote
+from .remote_client import BoundRemoteReader
+from .remote_client import open_remote as _open_remote
 from .remote_format import (
     FORMAT_RESOURCE_ID,
     require_encrypted_snapshot,
@@ -279,6 +280,11 @@ class EncryptedRemote:
             vault = unlock_encrypted_snapshot(self.reader, current, self.keys)
         _require(self.vault is not None and vault.vault_id == self.vault.vault_id)
         return self.wire.commit(request)
+
+    def resolve_commit(
+        self, sync_id: str, client_id: str, request_id: str, mutation_digest: str
+    ):
+        return self.wire.resolve_commit(sync_id, client_id, request_id, mutation_digest)
 
     def recover(self):
         try:

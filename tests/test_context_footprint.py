@@ -110,7 +110,7 @@ class TestContextFootprintEstimates(unittest.TestCase):
                 '---\ndescription: "Desc"\n---\n# Body\n', encoding="utf-8"
             )
             # s1 with desc -> "s1: Desc"
-            expected = len("s1: Desc".encode("utf-8"))
+            expected = len(b"s1: Desc")
             self.assertEqual(get_skill_context_bytes("s1", skills_dir), expected)
 
             # s2 without desc -> "s2"
@@ -119,9 +119,7 @@ class TestContextFootprintEstimates(unittest.TestCase):
             (s2 / "SKILL.md").write_text(
                 "---\nname: s2\n---\n# Body\n", encoding="utf-8"
             )
-            self.assertEqual(
-                get_skill_context_bytes("s2", skills_dir), len("s2".encode("utf-8"))
-            )
+            self.assertEqual(get_skill_context_bytes("s2", skills_dir), len(b"s2"))
 
             # s3 missing SKILL.md -> 0
             s3 = skills_dir / "s3"
@@ -188,8 +186,8 @@ class TestProjectContextEstimation(unittest.TestCase):
             proj_b = len(
                 (proj_dir / "AGENTS.md").read_text(encoding="utf-8").encode("utf-8")
             )
-            common_b = len("common: Common utility".encode("utf-8"))
-            proj_only_b = len("proj-only: Project specific".encode("utf-8"))
+            common_b = len(b"common: Common utility")
+            proj_only_b = len(b"proj-only: Project specific")
             dm_b = len(dm_text.encode("utf-8"))
             total_b = global_b + proj_b + common_b + proj_only_b + dm_b
             expected_tokens = (total_b + 3) // 4
@@ -236,7 +234,7 @@ class TestProjectContextEstimation(unittest.TestCase):
             expected_tokens = (len(expected_text.encode("utf-8")) + 3) // 4
             self.assertEqual(tokens, expected_tokens)
             # Ensure it is significantly larger than what ">-" would have given
-            flawed_tokens = (len("folded-skill: >-".encode("utf-8")) + 3) // 4
+            flawed_tokens = (len(b"folded-skill: >-") + 3) // 4
             self.assertGreater(tokens, flawed_tokens)
 
 

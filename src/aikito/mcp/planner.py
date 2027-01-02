@@ -6,17 +6,17 @@ from pathlib import Path
 from typing import Any
 
 from ..config_runtime import (
+    ConfigCollisionError,
     capture_file_snapshot,
     resolve_physical_identity,
-    ConfigCollisionError,
 )
 from .adapters import (
-    get_mcp_adapter,
     _entry_matches_desired,
     _fingerprint,
     _read_entry,
     _remove_entry,
     _update_entry,
+    get_mcp_adapter,
 )
 from .loader import _agent_detected, load_agent_specs
 from .model import (
@@ -31,10 +31,10 @@ from .model import (
     _load_state,
     _map_operation_to_status_pure,
     _state_file_hash,
-    mcp_operation_effect as mcp_operation_effect,
-    mcp_operation_finding as mcp_operation_finding,
-    observe_mcp_operation as observe_mcp_operation,
 )
+from .model import mcp_operation_effect as mcp_operation_effect
+from .model import mcp_operation_finding as mcp_operation_finding
+from .model import observe_mcp_operation as observe_mcp_operation
 
 
 def build_mcp_plan(

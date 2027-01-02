@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from ..compat import atomic_write_private, is_windows
 from ..config import get_inbox_path
@@ -165,7 +166,7 @@ class ReconcilePlan:
         return self.remote_snapshot.revision
 
     @property
-    def base(self) -> dict[str, Resource]:
+    def base(self) -> Mapping[str, Resource]:
         return self.state.base if self.state else {}
 
     @property
@@ -369,6 +370,8 @@ def _check_items(
         if item.action not in {"CREATE", "UPDATE", "DELETE"}:
             continue
         resource = a.get(item.id) or b.get(item.id)
+        if resource is None:
+            raise WorkspaceReconcileError(f"Missing resource metadata: {item.id}")
         local_resource_for_id(item.id, resource.fingerprint)
         if resource.kind == "inbox" and not policy.inbox_prefix:
             items[index] = replace(
@@ -635,10 +638,10 @@ def build_reconcile_plan(
             state.revision == 0 and not state.base and state.receipt_cursor is None
         )
         pairing_remote = (
-            state.pairing_remote
-            if not provisional
-            else getattr(remote, "protect_initial_pairing", False) is True
+            getattr(remote, "protect_initial_pairing", False) is True
             and (bool(b) or center.revision > 1)
+            if provisional or state is None
+            else state.pairing_remote
         )
         base = state.base if state else {}
         identities = (
@@ -661,9 +664,10 @@ def build_reconcile_plan(
                 right.fingerprint if right else None,
             )
             first_pairing = state is None or identity in state.unpaired_ids
+            ancestor_version = _resource_version(ancestor)
             reference = (
-                frozenset({_resource_version(ancestor)})
-                if ancestor
+                frozenset({ancestor_version})
+                if ancestor_version is not None
                 else template_fingerprints(identity)
                 if first_pairing
                 else frozenset()
@@ -707,10 +711,10 @@ def build_reconcile_plan(
         # budgeted selection, but can never download outside the selected scope.
         declared_conflicts = {item.id for item in items if item.action == "CONFLICT"}
         reference_rejections = {}
-        for side, source, target in (("local", b, a), ("remote", a, b)):
+        for side, source, target_map in (("local", b, a), ("remote", a, b)):
             rejected, _ = reference_conflicts(
                 source,
-                target,
+                target_map,
                 {
                     item.id
                     for item in items
@@ -980,11 +984,11 @@ def _archive_pairing_local(plan: ReconcilePlan) -> Path | None:
     files are copied once, and content is never duplicated inside metadata.
     """
     if not plan.pairing_backups:
-        return
+        return None
     created_at = datetime.now(UTC)
     archive = f"{SYNC_JOIN_DIR}/{created_at.strftime('%Y%m%dT%H%M%S.%fZ')}-{uuid.uuid4().hex[:8]}"
     content = ResourceContent.from_workspace(plan.local_snapshot)
-    index = {}
+    index: dict[str, dict[str, Any]] = {}
     copied = set()
     for item in plan.pairing_backups:
         resource = content.resources[item.id]
@@ -1184,9 +1188,10 @@ def apply_reconcile_plan(
                     vault_id = None
                     confirmed_resources = None
                     if hasattr(remote, "encode_request"):
-                        request = remote.encode_request(request)
-                        vault_id = remote.vault.vault_id
-                        confirmed_resources = remote.confirm_request(
+                        encrypted_remote: Any = remote
+                        request = encrypted_remote.encode_request(request)
+                        vault_id = encrypted_remote.vault.vault_id
+                        confirmed_resources = encrypted_remote.confirm_request(
                             request, vault_id, safe
                         )
                     # Reject before persisting: recovery can only resend this exact
@@ -1235,6 +1240,7 @@ def apply_reconcile_plan(
                     return ApplyResult(backup_index=backup_index)
                 applied_paths = tuple(change.path for change in local_changes)
                 if pending is not None:
+                    assert result is not None
                     pending_store.complete(
                         pending,
                         result,
@@ -1249,7 +1255,9 @@ def apply_reconcile_plan(
                     return ApplyResult(
                         backup_index=backup_index,
                         applied_local_paths=applied_paths,
-                        applied_local_changes=local_change_meta if applied_paths else (),
+                        applied_local_changes=local_change_meta
+                        if applied_paths
+                        else (),
                     )
                 state_path(plan.local, REPLICA_STATE, create=True)
                 apply(
@@ -1298,13 +1306,13 @@ def run_reconciliation(
     if dry_run:
         return build_reconcile_plan(local, remote, resolutions=resolutions)
     choices = dict(resolutions or {})
-    applied = []
+    applied: list[ReconcileItem] = []
     applied_local_paths: list[str] = []
     applied_local_changes: list[SyncedResourceChange] = []
     previous_revision: int | None = None
     previous_revision_set = False
-    backup_indexes = []
-    backup_paths = []
+    backup_indexes: list[Path] = []
+    backup_paths: list[tuple[str, Path]] = []
     rounds = 0
 
     def _finalize(res: ReconcilePlan) -> ReconcilePlan:
@@ -1390,6 +1398,7 @@ def run_reconciliation(
                                 stop_reason="Snapshot retry limit reached",
                             )
                         )
+            assert plan is not None
             rounds += 1
             applied.extend(plan.changes)
             if backup_index is not None:

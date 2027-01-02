@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest.mock import patch
 
@@ -58,7 +59,7 @@ class InspectionContractTests(unittest.TestCase):
         self.assertEqual(view.status, InspectionStatus.OK)
         self.assertEqual(view.agent, "claude-code")
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(FrozenInstanceError):
             # Frozen dataclass should reject mutations
             view.status = InspectionStatus.DRIFT  # type: ignore[misc]
 

@@ -8,17 +8,75 @@ by resource ID instead of depending on a workspace directory layout.
 from __future__ import annotations
 
 import json
+import sys
 import tempfile
 import threading
 import uuid
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
-from typing import Iterator
+from typing import Any
 
 from ..compat import is_windows, secure_file_permissions
+from .canonical_toml import TomlValue
+from .payload import (
+    PayloadError,
+    ResourceDescriptor,
+    ResourceMutation,
+    ResourcePayload,
+    TreePayload,
+    encode_payload,
+    payload_hash,
+    tree_mode_fingerprint,
+)
+from .payload_io import capture_resources, materialize_resources
+from .remote_receipts import ReceiptHistory
+from .remote_store import (
+    CommitOutcomeUnknown,
+    CommitRequest,
+    CommitResult,
+    InvalidContent,
+    RecoveryRequired,
+    RemoteSnapshot,
+    SnapshotExpired,
+    StoreUnavailable,
+)
+from .remote_wire import build_commit_result, decode_state_json, validate_commit_request
+from .resource_state import (
+    LOCAL_CONFIG,
+    RECONCILE_POLICY,
+    REMOTE_STATE,
+    REPLICA_STATE,
+    SYNC_KINDS,
+    decode_resources,
+    decode_revision,
+    encode_resources,
+    local_resource_for_id,
+    state_path,
+    valid_identity,
+    validate_skill_fingerprint_scheme,
+)
+from .resource_write import (
+    ResourceContent,
+    ResourceWrite,
+    missing_references,
+    prepare_resource_writes,
+    toml_conflicts,
+    verify_resource_snapshot,
+)
+from .resources import (
+    SKILL_FINGERPRINT_SCHEME,
+    Resource,
+    WorkspaceResourceError,
+    WorkspaceSnapshot,
+    inspect_resource_content,
+    is_ignored_name,
+    is_shared_resource,
+    skill_mode_fingerprint,
+    value_fingerprint,
+)
 from .transactions import (
     StateUpdate,
     WorkspaceCoreError,
@@ -27,70 +85,15 @@ from .transactions import (
     has_pending,
     recover,
 )
-from .resource_write import (
-    ResourceContent,
-    ResourceWrite,
-    prepare_resource_writes,
-    missing_references,
-    toml_conflicts,
-    verify_resource_snapshot,
-)
-from .resources import (
-    Resource,
-    WorkspaceResourceError,
-    WorkspaceSnapshot,
-    is_ignored_name,
-    is_shared_resource,
-    inspect_resource_content,
-    skill_mode_fingerprint,
-    value_fingerprint,
-    SKILL_FINGERPRINT_SCHEME,
-)
 
-from .canonical_toml import TomlValue
-from .payload import (
-    ResourceDescriptor,
-    ResourceMutation,
-    ResourcePayload,
-    PayloadError,
-    encode_payload,
-    payload_hash,
-    tree_mode_fingerprint,
-    TreePayload,
-)
-from .payload_io import capture_resources, materialize_resources
-from .remote_store import (
-    CommitRequest,
-    CommitResult,
-    CommitOutcomeUnknown,
-    RemoteSnapshot,
-    SnapshotExpired,
-    InvalidContent,
-    RecoveryRequired,
-    StoreUnavailable,
-)
-from .remote_receipts import ReceiptHistory
-from .remote_wire import build_commit_result, decode_state_json, validate_commit_request
-
-from .resource_state import (
-    SYNC_KINDS,
-    LOCAL_CONFIG,
-    REMOTE_STATE,
-    REPLICA_STATE,
-    RECONCILE_POLICY,
-    state_path,
-    local_resource_for_id,
-    decode_resources,
-    decode_revision,
-    encode_resources,
-    validate_skill_fingerprint_scheme,
-    valid_identity,
-)
-
-if is_windows():
+if sys.platform == "win32":
     import msvcrt
+
+    fcntl: Any = None
 else:
     import fcntl
+
+    msvcrt: Any = None
 
 
 __all__ = [
@@ -440,13 +443,14 @@ class FilesystemRemote:
                     key: ResourceDescriptor(
                         resource.fingerprint,
                         hashes[key],
-                        len(encode_payload(payloads[key])),
+                        len(encode_payload(payload)),
                         resource.references,
-                        tree_mode_fingerprint(payloads[key])
-                        if isinstance(payloads[key], TreePayload)
+                        tree_mode_fingerprint(payload)
+                        if isinstance(payload, TreePayload)
                         else None,
                     )
                     for key, resource in state.resources.items()
+                    for payload in (payloads[key],)
                 },
             )
             return state, snapshot, payloads
@@ -474,6 +478,8 @@ class FilesystemRemote:
         try:
             with self.lock():
                 state, current, _ = self._load()
+                if state.receipts is None:
+                    raise InvalidContent("Resource center receipts are missing")
                 receipt = state.receipts.resolve(
                     request.expected.sync_id,
                     request.client_id,
@@ -523,6 +529,8 @@ class FilesystemRemote:
         try:
             with self.lock():
                 state = self._load()[0]
+                if state.receipts is None:
+                    raise InvalidContent("Resource center receipts are missing")
                 return state.receipts.resolve(
                     sync_id, client_id, request_id, mutation_digest
                 )
@@ -548,12 +556,18 @@ class FilesystemRemote:
                     raise SnapshotExpired("Resource center revision changed; replan")
                 if len(mutations) != len({m.id for m in mutations}):
                     raise InvalidContent("Duplicate resource mutation ID")
-                resources, payloads, writes = {}, {}, []
+                resources: dict[str, Resource] = {}
+                payloads: dict[str, ResourcePayload] = {}
+                writes: list[ResourceWrite] = []
                 descriptors = dict(current.resources)
                 for mutation in mutations:
                     if current.resources.get(mutation.id) != mutation.before:
                         raise SnapshotExpired("Target changed before writing")
                     descriptor = mutation.after or mutation.before
+                    if descriptor is None:
+                        raise InvalidContent(
+                            "Mutation requires before or after descriptor"
+                        )
                     resource = resource_for_id(mutation.id, descriptor.fingerprint)
                     resource = replace(
                         resource,
@@ -563,6 +577,8 @@ class FilesystemRemote:
                     if mutation.after is None:
                         descriptors.pop(mutation.id)
                     else:
+                        if mutation.payload is None:
+                            raise InvalidContent("Mutation payload is required")
                         if (
                             resource.kind != "skill"
                             and mutation.after.mode_fingerprint is not None
@@ -654,12 +670,14 @@ class FilesystemRemote:
                     raise WorkspaceCoreError(
                         f"Target changed before writing: {write.id}"
                     )
-                canonical = resource_for_id(
-                    write.id,
-                    write.fingerprint
-                    if write.fingerprint is not None
-                    else write.before,
+                fp = (
+                    write.fingerprint if write.fingerprint is not None else write.before
                 )
+                if fp is None:
+                    raise WorkspaceCoreError(
+                        f"Missing resource fingerprint: {write.id}"
+                    )
+                canonical = resource_for_id(write.id, fp)
                 if write.relative_path != Path(canonical.parts[0].path):
                     raise WorkspaceCoreError(
                         f"Invalid resource destination: {write.id}"
@@ -732,6 +750,8 @@ class FilesystemRemote:
                     )
                     if intended != resources:
                         raise WorkspaceCoreError("Invalid center resource batch")
+                    if current.receipts is None:
+                        raise WorkspaceCoreError("Resource center receipts are missing")
                     new = _CenterState(
                         current.sync_id,
                         current.revision + 1,

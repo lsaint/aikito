@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+from workspace_remote_store_smoke import exercise as exercise_portable_store
+
 from aikito.skill_state import (
     ProjectSkillStateDocument,
     SkillStateRecord,
@@ -19,7 +21,6 @@ from aikito.workspace.reconcile import build_reconcile_plan, run_reconciliation
 from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_store import InvalidContent
 from aikito.workspace.resource_state import REMOTE_STATE, REPLICA_STATE
-from workspace_remote_store_smoke import exercise as exercise_portable_store
 
 
 def exercise(base: Path):

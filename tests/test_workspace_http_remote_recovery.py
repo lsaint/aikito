@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 from http_remote_server import HTTPRemoteServer
+from test_workspace_remote_receipts import mutation, request
 from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
-from test_workspace_remote_receipts import mutation, request
 
 from aikito.workspace import remote_limits
 from aikito.workspace.http_transport import HTTPTransport

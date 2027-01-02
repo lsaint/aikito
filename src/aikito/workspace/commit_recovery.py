@@ -8,7 +8,7 @@ new identity. Callers hold the local writer lock across recovery and replanning.
 from dataclasses import replace
 from pathlib import Path
 
-from .pending_commit import PendingCommitStore
+from .pending_commit import PendingCommitError, PendingCommitStore
 from .remote_format import require_plaintext_snapshot
 from .remote_store import DEFINITE_REJECTIONS, RecoveryRequired, RemoteStore
 from .remote_wire import validate_commit_result
@@ -53,6 +53,8 @@ def recover_pending(local: Path, remote: RemoteStore, home: Path) -> bool:
             store.clear(pending, rejected=exc)
             return True
     validate_commit_result(request, result)
+    if state is None:
+        raise PendingCommitError("Missing replica state during pending commit recovery")
     base = dict(state.base)
     for mutation in request.mutations:
         after = mutation.after

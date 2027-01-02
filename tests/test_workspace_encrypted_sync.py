@@ -33,8 +33,8 @@ from aikito.workspace.reconcile_budget import fetch_response_size
 from aikito.workspace.remote_binding import (
     RemoteAuth,
     RemoteBinding,
-    save_remote_binding,
     remove_remote_binding,
+    save_remote_binding,
 )
 from aikito.workspace.remote_factory import bind_remote
 from aikito.workspace.remote_format import FORMAT_RESOURCE_ID

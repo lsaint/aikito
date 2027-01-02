@@ -15,20 +15,20 @@ import tomllib
 import unicodedata
 from dataclasses import dataclass
 from datetime import date, time
-from typing import TypeAlias
+from typing import Any, TypeAlias
 
+from .canonical_toml import TomlValue, canonical_value
+from .layout import content_digest
 from .resources import (
-    Resource,
     RESOURCE_STORAGE,
     SKILL_EXECUTABLE_METADATA,
+    Resource,
     has_credential_bytes,
     inspect_resource_bytes,
     is_ignored_name,
     value_fingerprint,
 )
-from .layout import content_digest
 from .skill_metadata import executable_fingerprint
-from .canonical_toml import TomlValue, canonical_value
 
 
 class PayloadError(ValueError):
@@ -165,6 +165,7 @@ ResourcePayload: TypeAlias = FilePayload | TomlPayload | TreePayload | MemberPay
 
 
 def encode_payload(payload: ResourcePayload) -> bytes:
+    body: dict[str, Any]
     if isinstance(payload, FilePayload):
         body = {"type": "file", "data": base64.b64encode(payload.data).decode("ascii")}
     elif isinstance(payload, TomlPayload):
@@ -217,6 +218,7 @@ def decode_payload(encoded: bytes, expected_hash: str) -> ResourcePayload:
         if type(raw.get("version")) is not int or raw["version"] != 1:
             raise PayloadError("Unsupported payload version")
         kind = raw["type"]
+        payload: ResourcePayload
         if kind == "file" and set(raw) == {"version", "type", "data"}:
             payload = FilePayload(base64.b64decode(raw["data"], validate=True))
         elif kind == "toml" and set(raw) == {"version", "type", "path", "text"}:
@@ -317,7 +319,7 @@ def credential_payload(payload: ResourcePayload) -> bool:
         field = payload.field()
         key = field.path[-1].rsplit(".", 1)[-1]
         return has_credential_bytes(
-            f"{key} = {canonical_value(field.value)}\n".encode("utf-8")
+            f"{key} = {canonical_value(field.value)}\n".encode()
         )
     return False
 

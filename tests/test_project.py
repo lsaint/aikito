@@ -1,5 +1,3 @@
-from layout_helpers import write_agents
-import aikito
 import os
 import tempfile
 import tomllib
@@ -7,6 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from layout_helpers import write_agents
+
+import aikito
 from aikito import (
     AmbiguousProjectPathError,
     InvalidProjectConfigError,
@@ -21,10 +22,6 @@ from aikito import (
     WorkspaceNotFoundError,
     __version__,
 )
-from aikito.project_config import (
-    append_candidate_path_to_config,
-    resolve_project_binding,
-)
 from aikito.project import (
     ProjectResourceDetail,
     ProjectSummary,
@@ -35,6 +32,10 @@ from aikito.project import (
     find_selected_runtime_conflicts,
     map_skill_operation_to_project_state,
     plan_runtime_cleanup,
+)
+from aikito.project_config import (
+    append_candidate_path_to_config,
+    resolve_project_binding,
 )
 from aikito.render import render_project_detail, render_projects_table
 from aikito.skill_plan import (
@@ -1035,8 +1036,8 @@ class ProjectSummaryTest(unittest.TestCase):
 
     def test_collect_project_skill_states_distinguishes_update_from_drift(self) -> None:
         from aikito.skill_state import (
-            SkillStateRecord,
             ProjectSkillStateDocument,
+            SkillStateRecord,
             calculate_directory_fingerprint,
             save_project_skill_state,
         )

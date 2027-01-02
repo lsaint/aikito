@@ -8,11 +8,11 @@ from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_resources_smoke import write
 from workspace_reconcile_smoke import _workspace
 
-from aikito.workspace.payload import encode_payload
 from aikito.workspace.payload import (
     FilePayload,
     ResourceDescriptor,
     ResourceMutation,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.reconcile import run_reconciliation

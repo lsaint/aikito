@@ -9,12 +9,12 @@ import pytest
 from aikito.cli_parser import build_parser
 from aikito.remote_key_cli import cmd_remote_key
 from aikito.workspace.encrypted_remote import EncryptedDependencyMissing, EncryptedVault
+from aikito.workspace.payload import ResourceDescriptor
 from aikito.workspace.remote_format import (
     EncryptedStoreUnsupported,
     require_plaintext_snapshot,
 )
 from aikito.workspace.remote_store import RemoteSnapshot
-from aikito.workspace.payload import ResourceDescriptor
 
 
 @pytest.fixture

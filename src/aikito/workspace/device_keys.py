@@ -7,10 +7,10 @@ replacing an existing key; recovery must never silently switch vault material.
 from __future__ import annotations
 
 import base64
-import hmac
 import hashlib
-import re
+import hmac
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -25,13 +25,13 @@ from ..compat import (
 )
 from ..writer_lock import WorkspaceWriterLock
 from .encrypted_remote import (
-    KeyStorageUnavailable,
     EncryptedRemoteError,
-    validate_vault_id,
+    KeyStorageUnavailable,
     _parse,
+    validate_vault_id,
 )
-from .remote_wire import _canonical
 from .native_keys import NativeKeyStorage
+from .remote_wire import _canonical
 
 MAX_KEY_RECORD_BYTES = 65536
 

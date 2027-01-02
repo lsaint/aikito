@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import uuid
 import hashlib
+import uuid
 from collections.abc import Sequence
 
 from aikito.workspace.payload import (

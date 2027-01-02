@@ -18,9 +18,9 @@ from ..subagent_adapters import SubagentConfigError
 from ..subagent_validation import definitions_from_document, validate_platform_opts
 from ..writer_lock import WorkspaceWriterLock
 from .layout import (
+    _LEGACY_FILES,
     LAYOUT_CONTENT,
     WorkspaceLayoutError,
-    _LEGACY_FILES,
     _marker_version,
     _parse_subagent_text,
     _read_agent_files,
@@ -94,7 +94,7 @@ def _resource_sections(
                 else len(content)
             ],
         )
-        for index, (match, start) in enumerate(zip(headers, starts))
+        for index, (match, start) in enumerate(zip(headers, starts, strict=True))
     ]
 
 
@@ -136,12 +136,12 @@ def build_migration_plan(root: Path, *, home: Path | None = None) -> MigrationPl
         if (root / name).exists() or (root / name).is_symlink()
     )
     if version == 2 and not legacy_paths:
-        findings = tuple(
+        existing_findings = tuple(
             f"Workspace resource directory missing or unsafe: {root / name}"
             for name in ("agents", "subagents")
             if not (root / name).is_dir() or (root / name).is_symlink()
         )
-        return MigrationPlan(root, (), (), (), findings)
+        return MigrationPlan(root, (), (), (), existing_findings)
     if version is not None:
         return MigrationPlan(
             root, (), (), (), (f"Unsupported or incomplete layout marker: {version}",)

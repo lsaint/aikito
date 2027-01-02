@@ -56,6 +56,17 @@ target-version = "py312"
 line-length = 88
 
 [tool.ruff.lint]
-# E402 (module import not at top) appears in legacy files; keep it enabled so
-# new violations stand out, but tests get a free sys.path via pytest pythonpath.
-ignore = []
+# Keep E402 enabled so module-top import ordering stays enforced.
+select = ["E", "F", "W", "I", "UP", "B", "SIM115"]
+ignore = [
+    "E501",  # line length is governed by ruff format
+    "UP040",  # preserve explicit TypeAlias annotations
+    "UP042",  # preserve (str, Enum) str() representation on existing enums
+]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true

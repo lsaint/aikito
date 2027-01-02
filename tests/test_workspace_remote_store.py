@@ -7,12 +7,17 @@ import json
 from dataclasses import replace
 
 import pytest
+from workspace_memory_remote import InMemoryRemote
+from workspace_reconcile_backend import files
+from workspace_reconcile_smoke import _workspace
+from workspace_remote_store_smoke import StoreFacade
+from workspace_store_setup import publish_batch
 
-from aikito.workspace.payload import encode_payload
 from aikito.workspace.payload import (
     FilePayload,
     ResourceDescriptor,
     ResourceMutation,
+    encode_payload,
     payload_hash,
 )
 from aikito.workspace.reconcile import (
@@ -21,19 +26,14 @@ from aikito.workspace.reconcile import (
     build_reconcile_plan,
     run_reconciliation,
 )
-from aikito.workspace.remote import FilesystemRemote, REMOTE_STATE
+from aikito.workspace.remote import REMOTE_STATE, FilesystemRemote
 from aikito.workspace.remote_store import (
     InvalidContent,
     RemoteSnapshot,
     SnapshotExpired,
 )
-from aikito.workspace.resources import value_fingerprint
 from aikito.workspace.resource_state import PENDING_COMMIT_STATE
-from workspace_memory_remote import InMemoryRemote
-from workspace_reconcile_backend import files
-from workspace_reconcile_smoke import _workspace
-from workspace_remote_store_smoke import StoreFacade
-from workspace_store_setup import publish_batch
+from aikito.workspace.resources import value_fingerprint
 
 
 @pytest.fixture(params=["filesystem", "memory"])

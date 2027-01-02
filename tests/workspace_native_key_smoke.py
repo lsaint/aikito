@@ -10,14 +10,14 @@ from pathlib import Path
 from unittest.mock import patch
 
 from http_remote_server import HTTPRemoteServer
-from workspace_scoped_export_smoke import Reader, KEY, VAULT, SYNC
+from workspace_scoped_export_smoke import KEY, SYNC, VAULT, Reader
 
 from aikito.workspace.device_keys import DeviceKeyStore
 from aikito.workspace.encrypted_remote import encode_recovery_code
-from aikito.workspace.native_keys import macos_command, _linux_collection
+from aikito.workspace.native_keys import _linux_collection, macos_command
 from aikito.workspace.remote_binding import (
-    RemoteBinding,
     RemoteAuth,
+    RemoteBinding,
     save_remote_binding,
 )
 from aikito.workspace.remote_format import FORMAT_RESOURCE_ID

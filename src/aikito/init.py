@@ -12,24 +12,19 @@ import subprocess
 import sys
 import tomllib
 from pathlib import Path
-from typing import Optional
 
-from .bundled_skills import BundledSkillRefreshError, refresh_bundled_skills
-from .compat import safe_relative_path
-from .toml_edit import format_toml_value
-from .naming import (
-    WORKSPACE_DIRECTORY_MARKERS as WORKSPACE_DIRECTORY_MARKERS,
-    WORKSPACE_FILE_MARKERS as WORKSPACE_FILE_MARKERS,
-    is_recognized_workspace as is_recognized_workspace,
-    validate_project_name as _validate_project_name,
-)
-from .writer_lock import WorkspaceWriterLock
 from .agents import (
     AgentRegistry,
     AgentRegistryError,
     load_agent_definitions,
     resolve_targets,
 )
+from .bundled_skills import BundledSkillRefreshError, refresh_bundled_skills
+from .compat import safe_relative_path
+from .naming import WORKSPACE_DIRECTORY_MARKERS as WORKSPACE_DIRECTORY_MARKERS
+from .naming import WORKSPACE_FILE_MARKERS as WORKSPACE_FILE_MARKERS
+from .naming import is_recognized_workspace as is_recognized_workspace
+from .naming import validate_project_name as _validate_project_name
 from .project_config import DEFAULT_PROJECT_SYNC_MODE, resolve_project_binding
 from .templating import (
     BUNDLED_SKILL_NAMES,
@@ -40,14 +35,16 @@ from .templating import (
     render_workspace_files,
     verify_templates,
 )
+from .toml_edit import format_toml_value
+from .writer_lock import WorkspaceWriterLock
 
 
-def _detect_source_root() -> Optional[Path]:
+def _detect_source_root() -> Path | None:
     try:
         candidate = Path(__file__).resolve().parents[2]
         if (candidate / ".git").is_dir() and (candidate / "pyproject.toml").is_file():
             return candidate
-    except Exception:
+    except (OSError, IndexError):
         pass
     return None
 
@@ -74,7 +71,7 @@ __all__ = [
 ]
 
 
-def _target_validation_error(target_dir: Path) -> Optional[str]:
+def _target_validation_error(target_dir: Path) -> str | None:
     if CLI_SOURCE_ROOT is not None:
         source_root = CLI_SOURCE_ROOT.resolve()
         if target_dir == source_root or source_root in target_dir.parents:
@@ -105,7 +102,7 @@ def _target_validation_error(target_dir: Path) -> Optional[str]:
     )
 
 
-def _load_templates_error() -> Optional[str]:
+def _load_templates_error() -> str | None:
     """Return a startup error if any required template asset is missing."""
     errors = verify_templates()
     return "\n".join(errors) if errors else None
@@ -242,10 +239,10 @@ def _display_path(path: Path, home: Path) -> str:
 def init_project(
     aikito_dir: Path,
     project_path: Path,
-    project_name: Optional[str] = None,
-    home: Optional[Path] = None,
-    description: Optional[str] = None,
-) -> Optional[str]:
+    project_name: str | None = None,
+    home: Path | None = None,
+    description: str | None = None,
+) -> str | None:
     """Create an idempotent canonical project definition and return its name."""
     aikito_dir = aikito_dir.expanduser().resolve()
     project_path = project_path.expanduser().resolve()
@@ -303,7 +300,7 @@ def _project_validation_error(
     home: Path,
     *,
     reject_unexpected_entries: bool,
-) -> Optional[str]:
+) -> str | None:
     name_error = _validate_project_name(project_name)
     if name_error:
         return name_error
@@ -371,7 +368,7 @@ def _project_validation_error(
                 f"already exist: {target.path}"
             )
 
-    expected_entries = {"skills": set(), "memory": set()}
+    expected_entries: dict[str, set[str]] = {"skills": set(), "memory": set()}
     if config_data is not None:
         expected_entries["skills"].update(config_data.get("skills", []))
         expected_entries["memory"].update(config_data.get("memory", []))
@@ -405,7 +402,7 @@ def _project_validation_error(
 
 def project_validation_error(
     aikito_dir: Path, project_name: str, project_path: Path, home: Path
-) -> Optional[str]:
+) -> str | None:
     """Validate registration, where every pre-existing runtime entry is foreign."""
     return _project_validation_error(
         aikito_dir,
@@ -418,7 +415,7 @@ def project_validation_error(
 
 def project_sync_validation_error(
     aikito_dir: Path, project_name: str, project_path: Path, home: Path
-) -> Optional[str]:
+) -> str | None:
     """Validate repeat sync structure before managed-entry ownership is planned."""
     return _project_validation_error(
         aikito_dir,

@@ -16,14 +16,14 @@ from aikito.workspace.remote_binding import (
     RemoteAuth,
     RemoteBinding,
     load_remote_binding,
-    save_remote_binding,
     remove_remote_binding,
+    save_remote_binding,
 )
 from aikito.workspace.remote_store import StoreIdentityMismatch
 from aikito.workspace.replica_state import ReplicaState
 from aikito.workspace.resource_state import (
-    REMOTE_BINDING_STATE,
     RECONCILE_POLICY,
+    REMOTE_BINDING_STATE,
     REPLICA_POLICY,
     REPLICA_STATE,
     state_path,

@@ -5,12 +5,14 @@ from __future__ import annotations
 import hashlib
 import os
 import stat
-from datetime import date, datetime, time, timezone
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 import pytest
-import aikito.workspace.payload_io as io
+from workspace_payload_smoke import source_workspace
 
+import aikito.workspace.payload_io as io
+from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.payload import (
     FilePayload,
     MemberPayload,
@@ -28,8 +30,8 @@ from aikito.workspace.payload import (
     validate_payload,
 )
 from aikito.workspace.payload_io import (
-    capture_resources,
     capture_mutations,
+    capture_resources,
     materialize_resources,
 )
 from aikito.workspace.remote import resource_for_id
@@ -43,9 +45,7 @@ from aikito.workspace.resources import (
     snapshot_workspace,
     value_fingerprint,
 )
-from aikito.workspace.canonical_toml import TomlValue
 from aikito.workspace.transactions import _copy_resource
-from workspace_payload_smoke import source_workspace
 
 
 @pytest.mark.parametrize(
@@ -54,7 +54,7 @@ from workspace_payload_smoke import source_workspace
         date(2026, 9, 29),
         time(12, 34, 56),
         datetime(2026, 9, 29, 12, 34, 56),
-        datetime(2026, 9, 29, tzinfo=timezone.utc),
+        datetime(2026, 9, 29, tzinfo=UTC),
         [True, 1, 1.0, "text", {"a.b": date(2026, 9, 29)}],
         {"empty": [], "other": {"x": False}},
         float("inf"),

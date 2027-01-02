@@ -7,10 +7,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from .workspace.access_catalog import publish_catalog
-from .project_auto_apply import ProjectAutoApply
-from .global_auto_apply import GlobalAutoApply
 from .bundled_skills import outdated_bundled_skills
+from .global_auto_apply import GlobalAutoApply
+from .project_auto_apply import ProjectAutoApply
+from .workspace.access_catalog import publish_catalog
 from .workspace.auto_sync import (
     AutoSyncScheduler,
     is_worker_running,

@@ -11,7 +11,6 @@ Covers PR 1 requirements of aikito-workspace-inspection-plan:
 """
 
 from __future__ import annotations
-from layout_helpers import replace_subagent_body, write_agents, write_subagents
 
 import io
 import json
@@ -23,6 +22,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from layout_helpers import replace_subagent_body, write_agents, write_subagents
+
 from aikito import cli as AIKITO_CLI
 from aikito.global_skills import plan_global_skills
 from aikito.init import init_workspace
@@ -31,11 +32,11 @@ from aikito.inspection import (
     ResourceInspectionView,
     WorkspaceResourceInspection,
 )
+from aikito.mcp import build_mcp_plan
 from aikito.status import (
     collect_agent_status_rows,
     collect_subagents_matrix,
 )
-from aikito.mcp import build_mcp_plan
 from aikito.subagent import build_subagent_plan
 
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")

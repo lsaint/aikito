@@ -3,31 +3,28 @@ Resource addition module for Aikito.
 Provides lightweight canonical skeleton creation and registration for skills, subagents, and MCP servers.
 """
 
-from dataclasses import dataclass, field
 import io
 import json
 import shutil
 import sys
 import tempfile
 import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import mcp
+from .agents import load_agent_definitions
 from .compat import _atomic_write_text, require_symlink_support, safe_relative_path
-from .mcp.redact import sanitize_mcp_headers, sanitize_mcp_url
 from .frontmatter import (
     _parse_markdown_frontmatter,
     _update_markdown_frontmatter,
 )
-from .naming import (
-    NAME_PATTERN as NAME_PATTERN,
-    validate_resource_name as validate_resource_name,
-)
+from .mcp.redact import sanitize_mcp_headers, sanitize_mcp_url
+from .naming import NAME_PATTERN as NAME_PATTERN
+from .naming import validate_resource_name as validate_resource_name
 from .project_sync import sync_project
-from .writer_lock import WorkspaceWriterLock
-from .agents import load_agent_definitions
 from .subagent_adapters import get_subagent_adapter
 from .templating import BUNDLED_SKILL_NAMES
 from .toml_edit import (
@@ -37,7 +34,7 @@ from .toml_edit import (
     update_skills_in_toml,
 )
 from .workspace.sync import sync_global_resources
-
+from .writer_lock import WorkspaceWriterLock
 
 DEFAULT_SUBAGENT_AGENTS = ["codex", "claude-code", "agy", "github-copilot"]
 DEFAULT_MCP_AGENTS = [
@@ -50,7 +47,7 @@ DEFAULT_MCP_AGENTS = [
 ]
 
 
-def _check_workspace_initialized(aikito_dir: Path) -> Optional[str]:
+def _check_workspace_initialized(aikito_dir: Path) -> str | None:
     """Verify that aikito workspace exists and contains valid marker files."""
     if not aikito_dir.exists() or not aikito_dir.is_dir():
         return f"Aikito workspace directory not found: {aikito_dir}"
@@ -80,7 +77,7 @@ class _SkillImportTransaction:
         source_is_dir: bool,
         target_dir: Path,
         name: str,
-        description: Optional[str],
+        description: str | None,
         default_description: str,
     ) -> None:
         self.source_path = source_path
@@ -90,9 +87,9 @@ class _SkillImportTransaction:
         self.description = description
         self.default_description = default_description
         self.had_target = target_dir.exists()
-        self.temp_root: Optional[Path] = None
-        self.staged_dir: Optional[Path] = None
-        self.backup_dir: Optional[Path] = None
+        self.temp_root: Path | None = None
+        self.staged_dir: Path | None = None
+        self.backup_dir: Path | None = None
         self.applied = False
 
     def prepare(self) -> None:
@@ -109,7 +106,7 @@ class _SkillImportTransaction:
                     ".git", "__pycache__", "*.pyc", ".DS_Store"
                 )
 
-                def ignore_import_artifacts(path: str, names: List[str]) -> set[str]:
+                def ignore_import_artifacts(path: str, names: list[str]) -> set[str]:
                     ignored = set(ignored_files(path, names))
                     if (
                         self.temp_root is not None
@@ -131,7 +128,7 @@ class _SkillImportTransaction:
             skill_file = self.staged_dir / "SKILL.md"
             copied_text = skill_file.read_text(encoding="utf-8")
             copied_meta, _ = _parse_markdown_frontmatter(copied_text)
-            updates: Dict[str, str] = {}
+            updates: dict[str, str] = {}
             if copied_meta.get("name") != self.name:
                 updates["name"] = self.name
             if self.description is not None and self.description.strip():
@@ -183,11 +180,11 @@ class _SkillImportTransaction:
 def add_skill(
     aikito_dir: Path,
     home: Path,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    project_name: Optional[str] = None,
-    projects: Optional[List[str]] = None,
-    from_source: Optional[Union[str, Path]] = None,
+    name: str | None = None,
+    description: str | None = None,
+    project_name: str | None = None,
+    projects: list[str] | None = None,
+    from_source: str | Path | None = None,
     sync: bool = False,
     force: bool = False,
 ) -> bool:
@@ -223,11 +220,11 @@ def add_skill(
 def _add_skill_impl(
     aikito_dir: Path,
     home: Path,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    project_name: Optional[str] = None,
-    projects: Optional[List[str]] = None,
-    from_source: Optional[Union[str, Path]] = None,
+    name: str | None = None,
+    description: str | None = None,
+    project_name: str | None = None,
+    projects: list[str] | None = None,
+    from_source: str | Path | None = None,
     sync: bool = False,
     force: bool = False,
 ) -> bool:
@@ -243,7 +240,7 @@ def _add_skill_impl(
         print("[ERROR] --force requires --from when adding a skill.", file=sys.stderr)
         return False
 
-    target_projects: List[str] = []
+    target_projects: list[str] = []
     if project_name:
         for p in project_name.split(","):
             p_clean = p.strip()
@@ -264,9 +261,9 @@ def _add_skill_impl(
             print(f"[ERROR] Project '{proj}' not found.", file=sys.stderr)
             return False
 
-    source_path: Optional[Path] = None
+    source_path: Path | None = None
     source_is_dir = False
-    source_meta: Dict[str, Any] = {}
+    source_meta: dict[str, Any] = {}
     source_body = ""
 
     if from_source is not None:
@@ -388,8 +385,8 @@ def _add_skill_impl(
 
     if target_projects:
         # Check if already registered in all requested projects
-        already_registered: List[str] = []
-        pending_projects: List[str] = []
+        already_registered: list[str] = []
+        pending_projects: list[str] = []
         for proj in target_projects:
             agent_toml = aikito_dir / "projects" / proj / "agent.toml"
             try:
@@ -421,7 +418,7 @@ def _add_skill_impl(
             return False
 
         # Preflight planning and semantic integrity verification (in-memory)
-        planned_project_updates: List[Tuple[Path, str, str, str]] = []
+        planned_project_updates: list[tuple[Path, str, str, str]] = []
         for proj in pending_projects:
             agent_toml = aikito_dir / "projects" / proj / "agent.toml"
             try:
@@ -453,7 +450,7 @@ def _add_skill_impl(
                 )
                 return False
 
-        import_transaction: Optional[_SkillImportTransaction] = None
+        import_transaction: _SkillImportTransaction | None = None
         if source_path is not None:
             import_transaction = _SkillImportTransaction(
                 source_path=source_path,
@@ -494,7 +491,7 @@ Describe what this skill does and when agents should use it.
                 # Write project configs atomically
                 for (
                     agent_toml,
-                    original_text,
+                    _original_text,
                     new_content,
                     proj,
                 ) in planned_project_updates:
@@ -584,7 +581,7 @@ Describe what this skill does and when agents should use it.
 
     # Global skill registration in skills.toml
     skills_toml = aikito_dir / "skills.toml"
-    existing_global_skills: List[str] = []
+    existing_global_skills: list[str] = []
     original_skills_toml_text = ""
     if skills_toml.is_file():
         try:
@@ -635,7 +632,7 @@ Describe what this skill does and when agents should use it.
         )
         return False
 
-    import_transaction: Optional[_SkillImportTransaction] = None
+    import_transaction = None
     if source_path is not None:
         import_transaction = _SkillImportTransaction(
             source_path=source_path,
@@ -677,7 +674,7 @@ Describe what this skill does and when agents should use it.
                     _atomic_write_text(
                         skills_toml, original_skills_toml_text, encoding="utf-8"
                     )
-                except Exception:
+                except OSError:
                     pass
             if import_transaction is not None:
                 import_transaction.rollback()
@@ -725,26 +722,26 @@ def _remove_subagent_from_toml(text: str, name: str) -> str:
         chk = tomllib.loads(cleaned)
         if "subagents" not in chk:
             cleaned = (cleaned.rstrip() + "\n\n[subagents]\n").lstrip("\n")
-    except Exception:
+    except tomllib.TOMLDecodeError:
         pass
     return cleaned
 
 
 @dataclass
 class ImportedSubagent:
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
     instructions: str = ""
-    target_agents: Optional[List[str]] = None
-    explicit_platform_configs: Dict[str, Dict[str, Any]] = field(default_factory=dict)
-    top_level_options: Dict[str, Any] = field(default_factory=dict)
-    source_path: Optional[Path] = None
+    target_agents: list[str] | None = None
+    explicit_platform_configs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    top_level_options: dict[str, Any] = field(default_factory=dict)
+    source_path: Path | None = None
 
 
 def _resolve_subagent_source(
-    from_source: Union[str, Path],
-    name: Optional[str],
-    description: Optional[str],
+    from_source: str | Path,
+    name: str | None,
+    description: str | None,
     home: Path,
     aikito_dir: Path,
 ) -> ImportedSubagent:
@@ -765,7 +762,7 @@ def _resolve_subagent_source(
             )
         source_md_file = source_path
     elif source_path.is_dir():
-        candidates: List[Path] = []
+        candidates: list[Path] = []
         if name and name.strip():
             candidates.append(source_path / f"{name.strip()}.md")
         candidates.extend(
@@ -802,6 +799,7 @@ def _resolve_subagent_source(
     else:
         raise ValueError(f"Source path is not a file or directory: {from_source}")
 
+    assert source_md_file is not None
     definitions = load_agent_definitions(aikito_dir, home)
     platform_adapters = {
         name: get_subagent_adapter(agent.subagents.config_format)
@@ -861,7 +859,7 @@ def _resolve_subagent_source(
         ]
 
     # Explicit platform tables in frontmatter (e.g. claude-code: { ... })
-    explicit_platform_configs: Dict[str, Dict[str, Any]] = {}
+    explicit_platform_configs: dict[str, dict[str, Any]] = {}
     adapter_fields = set().union(
         *(adapter.allowed_fields for adapter in platform_adapters.values())
     )
@@ -877,7 +875,7 @@ def _resolve_subagent_source(
             explicit_platform_configs[plat] = validated
 
     # Top-level platform options (e.g. tools, model, user-invocable, etc.)
-    top_level_opts: Dict[str, Any] = {}
+    top_level_opts: dict[str, Any] = {}
     all_known_platform_fields = set().union(
         *(adapter.allowed_fields for adapter in platform_adapters.values())
     ) - {
@@ -904,8 +902,8 @@ def _resolve_subagent_source(
 def _render_subagent_block(
     name: str,
     description: str,
-    agents: List[str],
-    platform_configs: Dict[str, Dict[str, Any]],
+    agents: list[str],
+    platform_configs: dict[str, dict[str, Any]],
 ) -> str:
     """Render a clean TOML subagents block including platform sub-tables."""
     safe_key = format_toml_key(name)
@@ -927,10 +925,10 @@ def _render_subagent_block(
 def add_subagent(
     aikito_dir: Path,
     home: Path,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    agents: Optional[List[str]] = None,
-    from_source: Optional[Union[str, Path]] = None,
+    name: str | None = None,
+    description: str | None = None,
+    agents: list[str] | None = None,
+    from_source: str | Path | None = None,
     sync: bool = False,
     force: bool = False,
 ) -> bool:
@@ -969,7 +967,7 @@ def add_subagent(
         except (ValueError, SubagentConfigError) as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return False
-    name_clean = (imported.name if imported else name or "").strip()
+    name_clean = ((imported.name if imported and imported.name else name) or "").strip()
     error = validate_resource_name(name_clean, "subagent")
     if error:
         print(f"[ERROR] {error}", file=sys.stderr)
@@ -1064,10 +1062,10 @@ def add_subagent(
 
 @dataclass
 class ImportedMCP:
-    name: Optional[str] = None
-    url: Optional[str] = None
-    headers: Optional[Dict[str, str]] = None
-    agents: Optional[List[str]] = None
+    name: str | None = None
+    url: str | None = None
+    headers: dict[str, str] | None = None
+    agents: list[str] | None = None
 
 
 GENERIC_MCP_PATH_NAMES = {
@@ -1084,10 +1082,10 @@ GENERIC_MCP_PATH_NAMES = {
 
 
 def _select_mcp_server(
-    servers_dict: Dict[str, Any],
-    name: Optional[str],
+    servers_dict: dict[str, Any],
+    name: str | None,
     source_desc: str,
-) -> Tuple[str, Dict[str, Any]]:
+) -> tuple[str, dict[str, Any]]:
     """
     Select one MCP server configuration from a multi-server dictionary.
     Handles exact/case-insensitive/hyphen/underscore key resolution, single server
@@ -1123,8 +1121,8 @@ def _select_mcp_server(
 
 
 def _resolve_mcp_source(
-    from_source: Union[str, Path],
-    name: Optional[str],
+    from_source: str | Path,
+    name: str | None,
     home: Path,
 ) -> ImportedMCP:
     """
@@ -1178,8 +1176,8 @@ def _resolve_mcp_source(
 
     source_desc = _display_path(source_path, home)
     content = source_path.read_text(encoding="utf-8")
-    server_cfg: Dict[str, Any] = {}
-    inferred_name: Optional[str] = None
+    server_cfg: dict[str, Any] = {}
+    inferred_name = None
 
     if ext == ".toml":
         try:
@@ -1252,7 +1250,7 @@ def _resolve_mcp_source(
     # env_http_headers values are bare environment variable names (Codex convention);
     # convert them to ${VAR} references so _sanitize_mcp_headers preserves them intact
     # instead of wrapping them in a new AIKITO_* placeholder.
-    merged_headers: Dict[str, str] = {}
+    merged_headers: dict[str, str] = {}
 
     env_hdr = server_cfg.get("env_http_headers")
     if isinstance(env_hdr, dict):
@@ -1273,10 +1271,10 @@ def _resolve_mcp_source(
         for k, v in canonical_hdr.items():
             merged_headers[str(k)] = str(v)  # highest priority
 
-    headers: Optional[Dict[str, str]] = merged_headers if merged_headers else None
+    headers: dict[str, str] | None = merged_headers if merged_headers else None
 
     agents_val = server_cfg.get("agents")
-    agents: Optional[List[str]] = None
+    agents: list[str] | None = None
     if isinstance(agents_val, list) and agents_val:
         agents = [str(a).strip() for a in agents_val if str(a).strip()]
 
@@ -1295,13 +1293,13 @@ _sanitize_mcp_headers = sanitize_mcp_headers
 def add_mcp(
     aikito_dir: Path,
     home: Path,
-    name: Optional[str] = None,
-    transport: Optional[str] = None,
-    command: Optional[str] = None,
-    url: Optional[str] = None,
-    agents: Optional[List[str]] = None,
-    headers: Optional[Dict[str, str]] = None,
-    from_source: Optional[Union[str, Path]] = None,
+    name: str | None = None,
+    transport: str | None = None,
+    command: str | None = None,
+    url: str | None = None,
+    agents: list[str] | None = None,
+    headers: dict[str, str] | None = None,
+    from_source: str | Path | None = None,
     sync: bool = False,
     force: bool = False,
 ) -> bool:
@@ -1329,7 +1327,7 @@ def add_mcp(
         )
         return False
 
-    imported: Optional[ImportedMCP] = None
+    imported: ImportedMCP | None = None
     if from_source is not None:
         try:
             imported = _resolve_mcp_source(
@@ -1400,7 +1398,7 @@ def add_mcp(
         )
         return False
 
-    existing_data: Dict[str, Any] = {}
+    existing_data: dict[str, Any] = {}
     if file_already_exists:
         try:
             existing_data = tomllib.loads(mcp_file.read_text(encoding="utf-8"))
@@ -1439,7 +1437,7 @@ def add_mcp(
 
     agents_json = json.dumps(target_agents, ensure_ascii=False)
 
-    lines: List[str] = []
+    lines: list[str] = []
     if is_remote:
         # Sanitize URL immediately before writing to canonical TOML (catches
         # credentials passed via --url directly, not only via --from).
@@ -1569,13 +1567,17 @@ def add_mcp(
             # Preflight dry-run check: ensure no agent runtime has a conflict before modifying any agent files
             mcp_plan = mcp.build_mcp_plan(aikito_dir=aikito_dir, home=home, force=False)
             preflight_buf = io.StringIO()
+
+            def _record_preflight(msg: str) -> None:
+                preflight_buf.write(msg + "\n")
+
             dry_ok = mcp.sync_mcp_configs(
                 aikito_dir=aikito_dir,
                 home=home,
                 dry_run=True,
                 force=False,
                 plan=mcp_plan,
-                output=lambda msg: preflight_buf.write(msg + "\n"),
+                output=_record_preflight,
             )
             if not dry_ok:
                 if staged_backup and staged_backup.exists():

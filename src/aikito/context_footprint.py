@@ -64,7 +64,7 @@ def extract_skill_description(skill_dir: Path) -> str | None:
         if isinstance(desc, str):
             desc_clean = desc.strip()
             return desc_clean if desc_clean else None
-    except Exception:
+    except (OSError, ValueError):
         pass
     return None
 
@@ -89,7 +89,7 @@ def get_skill_context_bytes(
         try:
             content = skill_md.read_text(encoding="utf-8", errors="replace")
             return len(content.encode("utf-8")) if content.strip() else 0
-        except Exception:
+        except OSError:
             return 0
 
     desc = extract_skill_description(skill_dir)
@@ -120,7 +120,7 @@ class GlobalContextCache:
                 content = global_agents.read_text(encoding="utf-8", errors="replace")
                 if content.strip():
                     global_instruction_bytes = len(content.encode("utf-8"))
-            except Exception:
+            except OSError:
                 pass
 
         resolved_skills = (
@@ -169,7 +169,7 @@ def estimate_project_context(
             content = proj_agents.read_text(encoding="utf-8", errors="replace")
             if content.strip():
                 total_bytes += len(content.encode("utf-8"))
-        except Exception:
+        except OSError:
             pass
 
     effective_skills = set(global_cache.global_skills) | set(project_skill_names)

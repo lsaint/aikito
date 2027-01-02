@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from workspace_reconcile_backend import BACKEND_FACTORIES
 
 from aikito.workspace.reconcile import (
     WorkspaceReconcileError,
@@ -16,7 +17,6 @@ from aikito.workspace.reconcile import (
     run_reconciliation,
 )
 from aikito.workspace.resource_state import REPLICA_STATE
-from workspace_reconcile_backend import BACKEND_FACTORIES
 from aikito.workspace.resources import snapshot_workspace
 
 

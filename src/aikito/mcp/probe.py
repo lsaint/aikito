@@ -91,7 +91,7 @@ class _LiveLoadingIndicator:
             try:
                 self._stream.write("\r\033[K")
                 self._stream.flush()
-            except Exception:
+            except OSError:
                 pass
 
     def _loop(self) -> None:

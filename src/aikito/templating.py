@@ -10,12 +10,11 @@ a fresh workspace; ``render_project_files`` handles project-level templates.
 import functools
 import shutil
 from pathlib import Path
-from typing import List, Tuple
 
 from .agents import (
     BUILTIN_AGENTS,
-    check_agent_availability,
     bundled_agent,
+    check_agent_availability,
 )
 from .compat import _package_resource_dir
 
@@ -102,23 +101,30 @@ def _join_agent_templates(agent_names: tuple[str, ...]) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def detect_existing_agents(home: Path) -> List[Tuple[str, Path]]:
+def detect_existing_agents(home: Path) -> list[tuple[str, Path]]:
     """Return installed registry agents in template order."""
     detected = []
     for name in BUILTIN_AGENTS:
         agent = bundled_agent(name, home)
         if not check_agent_availability(agent, home).is_installed:
             continue
-        executable = next(
-            (
-                value
-                for command in agent.detect.commands
-                if (value := shutil.which(command))
-            ),
-            None,
+        detect = agent.detect
+        executable = (
+            next(
+                (
+                    value
+                    for command in detect.commands
+                    if (value := shutil.which(command))
+                ),
+                None,
+            )
+            if detect is not None
+            else None
         )
-        marker = next(
-            (home / path for path in agent.detect.paths if (home / path).exists()), home
+        marker = (
+            next((home / path for path in detect.paths if (home / path).exists()), home)
+            if detect is not None
+            else home
         )
         detected.append(
             (agent.display_name, Path(executable) if executable else marker)
@@ -127,7 +133,7 @@ def detect_existing_agents(home: Path) -> List[Tuple[str, Path]]:
 
 
 def detected_agent_names(
-    detected_agents: List[Tuple[str, Path]],
+    detected_agents: list[tuple[str, Path]],
 ) -> tuple[str, ...]:
     detected_display_names = {name for name, _ in detected_agents}
     return tuple(

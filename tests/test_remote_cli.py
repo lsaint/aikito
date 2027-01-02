@@ -1,8 +1,5 @@
 """Tests for 'aikito remote' CLI commands (bind and sync)."""
 
-from workspace_memory_remote import InMemoryRemote
-from aikito.workspace.encrypted_sync import initialize_encrypted_workspace
-
 import io
 import os
 import unittest
@@ -10,12 +7,13 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-
 from http_remote_server import HTTPRemoteServer
+from workspace_memory_remote import InMemoryRemote
 from workspace_reconcile_smoke import _workspace
 
 from aikito.cli_parser import build_parser
 from aikito.remote_cli import cmd_remote_bind, cmd_remote_sync
+from aikito.workspace.encrypted_sync import initialize_encrypted_workspace
 from aikito.workspace.reconcile import ReconcileItem, WorkspaceReconcileError
 from aikito.workspace.remote import FilesystemRemote
 from aikito.workspace.remote_binding import (
@@ -23,7 +21,6 @@ from aikito.workspace.remote_binding import (
     RemoteBinding,
     save_remote_binding,
 )
-
 
 TOKEN = "test-remote-token-secret"
 AUTH = RemoteAuth("bearer_env", "AIKITO_REMOTE_TEST_TOKEN")

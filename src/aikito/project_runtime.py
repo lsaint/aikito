@@ -211,13 +211,13 @@ class Project:
                 if op.finding and op.finding not in errors:
                     errors.append(op.finding)
             if batch.instruction_plan:
-                for op in batch.instruction_plan.operations:
-                    if op.finding and op.finding not in errors:
-                        errors.append(op.finding)
+                for instr_op in batch.instruction_plan.operations:
+                    if instr_op.finding and instr_op.finding not in errors:
+                        errors.append(instr_op.finding)
             if batch.memory_plan:
-                for op in batch.memory_plan.operations:
-                    if op.finding and op.finding not in errors:
-                        errors.append(op.finding)
+                for mem_op in batch.memory_plan.operations:
+                    if mem_op.finding and mem_op.finding not in errors:
+                        errors.append(mem_op.finding)
             raise ProjectPrepareConflictError(
                 self.name, tuple(errors or ["Project preparation conflict detected"])
             )

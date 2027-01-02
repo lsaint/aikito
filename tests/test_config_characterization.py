@@ -7,13 +7,14 @@ and sensitive configuration redaction.
 """
 
 from __future__ import annotations
-from layout_helpers import write_agents, write_subagents
 
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import write_agents, write_subagents
 
 from aikito.mcp import (
     STATE_FILE,

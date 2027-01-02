@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import ast
-from collections import defaultdict
 import subprocess
 import sys
 import unittest
+from collections import defaultdict
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src" / "aikito"
@@ -366,42 +366,41 @@ class ArchitectureDependencyTests(unittest.TestCase):
                     return cand
             return None
 
+        def visit(node: ast.AST, mod_name: str, mod_path: Path) -> None:
+            for child in ast.iter_child_nodes(node):
+                if (
+                    isinstance(child, ast.If)
+                    and isinstance(child.test, ast.Name)
+                    and child.test.id == "TYPE_CHECKING"
+                ):
+                    continue
+                if isinstance(child, ast.Import):
+                    for alias in child.names:
+                        if alias.name.startswith("aikito"):
+                            target = resolve_mod(alias.name)
+                            if target and target != mod_name:
+                                adj[mod_name].add(target)
+                elif isinstance(child, ast.ImportFrom):
+                    raw = None
+                    if child.level > 0:
+                        pkg_parts = mod_name.split(".")
+                        if mod_path.name != "__init__.py":
+                            pkg_parts = pkg_parts[:-1]
+                        base = pkg_parts[: len(pkg_parts) - (child.level - 1)]
+                        extra = child.module.split(".") if child.module else []
+                        raw = ".".join(base + extra)
+                    elif child.module and child.module.startswith("aikito"):
+                        raw = child.module
+                    if raw:
+                        target = resolve_mod(raw)
+                        if target and target != mod_name:
+                            adj[mod_name].add(target)
+                else:
+                    visit(child, mod_name, mod_path)
+
         for m, path in modules.items():
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-
-            def visit(node: ast.AST) -> None:
-                for child in ast.iter_child_nodes(node):
-                    if (
-                        isinstance(child, ast.If)
-                        and isinstance(child.test, ast.Name)
-                        and child.test.id == "TYPE_CHECKING"
-                    ):
-                        continue
-                    if isinstance(child, ast.Import):
-                        for alias in child.names:
-                            if alias.name.startswith("aikito"):
-                                target = resolve_mod(alias.name)
-                                if target and target != m:
-                                    adj[m].add(target)
-                    elif isinstance(child, ast.ImportFrom):
-                        raw = None
-                        if child.level > 0:
-                            pkg_parts = m.split(".")
-                            if path.name != "__init__.py":
-                                pkg_parts = pkg_parts[:-1]
-                            base = pkg_parts[: len(pkg_parts) - (child.level - 1)]
-                            extra = child.module.split(".") if child.module else []
-                            raw = ".".join(base + extra)
-                        elif child.module and child.module.startswith("aikito"):
-                            raw = child.module
-                        if raw:
-                            target = resolve_mod(raw)
-                            if target and target != m:
-                                adj[m].add(target)
-                    else:
-                        visit(child)
-
-            visit(tree)
+            visit(tree, m, path)
 
         idx = 0
         stack: list[str] = []

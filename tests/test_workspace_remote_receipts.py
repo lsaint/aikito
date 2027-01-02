@@ -2,20 +2,22 @@
 
 from __future__ import annotations
 
-
-import os
 import json
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
+from workspace_http_remote import contract_backends, external_store, http_store
+from workspace_memory_remote import InMemoryRemote
+from workspace_store_setup import mutation, request, resolve
 
 from aikito.workspace.payload import (
     FilePayload,
     ResourceMutation,
 )
-from aikito.workspace.remote import FilesystemRemote, REMOTE_STATE
+from aikito.workspace.remote import REMOTE_STATE, FilesystemRemote
 from aikito.workspace.remote_store import (
     InvalidContent,
     ReceiptCursor,
@@ -28,9 +30,6 @@ from aikito.workspace.remote_wire import (
     commit_request_digest,
     validate_commit_result,
 )
-from workspace_memory_remote import InMemoryRemote
-from workspace_http_remote import contract_backends, external_store, http_store
-from workspace_store_setup import mutation, request, resolve
 
 
 @pytest.fixture(params=contract_backends("memory", "filesystem"))

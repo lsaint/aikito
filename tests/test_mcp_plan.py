@@ -7,7 +7,6 @@ Validates Step 7.6 implementation of:
 - INV-MCP-05: Structured and Plaintext Display Redaction of Sensitive Environment Secrets
 """
 
-from layout_helpers import write_agents
 import dataclasses
 import json
 import os
@@ -17,6 +16,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+from layout_helpers import write_agents
 
 from aikito.config_runtime import ConfigCollisionError, StaleConfigPlanError
 from aikito.mcp import (

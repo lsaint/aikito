@@ -32,9 +32,9 @@ from .payload import (
 )
 from .resource_write import ResourceContent, ResourceWrite, prepare_resource_writes
 from .resources import (
+    SKILL_EXECUTABLE_METADATA,
     Resource,
     WorkspaceSnapshot,
-    SKILL_EXECUTABLE_METADATA,
     is_ignored_name,
 )
 from .skill_metadata import logical_executable_metadata, write_executable_metadata
@@ -125,6 +125,7 @@ def capture_resources(
         resource = content.resources.get(identity)
         if resource is None or resource.id != identity:
             raise PayloadError("Missing selected resource")
+        payload: ResourcePayload
         if resource.kind in {"config", "project-field"}:
             field = content.values.get(identity)
             if field is None:

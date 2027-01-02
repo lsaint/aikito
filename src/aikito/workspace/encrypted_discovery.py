@@ -196,11 +196,11 @@ def discover_encrypted(
             and _header is not None
             and snapshot.resources[FORMAT_RESOURCE_ID] == _header
         )
-        vault = (
-            _vault
-            if cached_header
-            else unlock_encrypted_snapshot(reader, snapshot, device_keys)
-        )
+        if cached_header:
+            assert _vault is not None
+            vault = _vault
+        else:
+            vault = unlock_encrypted_snapshot(reader, snapshot, device_keys)
         business = {
             k: v for k, v in snapshot.resources.items() if k != FORMAT_RESOURCE_ID
         }
@@ -221,7 +221,7 @@ def discover_encrypted(
             tag = vault.collection(collection).tag
             _require(tag not in collections or collections[tag] == collection)
             collections[tag] = collection
-        for descriptor, resource, plain in entries.values():
+        for _, resource, _ in entries.values():
             if resource.kind == "project":
                 for suffix in ("memory", "instructions"):
                     collection = f"project/{resource.name}/{suffix}"
@@ -242,7 +242,7 @@ def discover_encrypted(
         response_cost = (
             0 if cached_header else fetch_response_size(snapshot, (FORMAT_RESOURCE_ID,))
         )
-        selected = []
+        selected: list[str] = []
         for identity in candidates:
             proposed = selected + [identity]
             if (

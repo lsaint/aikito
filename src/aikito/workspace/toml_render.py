@@ -6,6 +6,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..project_config import add_candidate_path_to_content
 from ..toml_edit import (
     find_key_span,
     find_table_span,
@@ -13,7 +14,6 @@ from ..toml_edit import (
     render_value,
     update_skills_in_toml,
 )
-from ..project_config import add_candidate_path_to_content
 from .canonical_toml import TomlValue
 
 if TYPE_CHECKING:

@@ -32,10 +32,8 @@ from .projects import (
     check_memory_integrity,
     check_projects,
 )
-from .system import (
-    check_environment as _check_environment,
-    check_security as _check_security,
-)
+from .system import check_environment as _check_environment
+from .system import check_security as _check_security
 
 __all__ = [
     "check_adoption",

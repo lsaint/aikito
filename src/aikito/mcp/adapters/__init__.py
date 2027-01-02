@@ -1,16 +1,15 @@
 """Configuration adapters for agent-native MCP configs."""
 
-from dataclasses import dataclass
-from collections.abc import Callable
-
 import base64
 import hashlib
 import json
 import os
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
-from ..model import AgentSpec, BasicTokenAuth, LEGACY_PLACEHOLDER_TOKEN, MCPConfigError
+from ..model import LEGACY_PLACEHOLDER_TOKEN, AgentSpec, BasicTokenAuth, MCPConfigError
 from ..redact import (
     _environment_reference,
     bearer_env_reference,
@@ -56,9 +55,9 @@ from .jsonc import (
 )
 from .toml import (
     _load_toml_document,
-    render_managed_value,
     get_toml_server,
     remove_toml_server,
+    render_managed_value,
     update_toml_server,
 )
 

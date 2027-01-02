@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from unittest import TestCase
 
+from layout_helpers import write_agents
+
 from aikito.agents import Target
 from aikito.compat import safe_symlink
 from aikito.instructions import (
@@ -17,7 +19,6 @@ from aikito.instructions import (
     plan_instructions,
 )
 from aikito.project_sync import build_project_sync_batch
-from layout_helpers import write_agents
 
 
 class InstructionBatchAndPlanTests(TestCase):
