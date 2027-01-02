@@ -1,3 +1,4 @@
+import argparse
 import io
 import json
 import os
@@ -14,8 +15,13 @@ from layout_helpers import write_agents
 
 from aikito import cli as AIKITO_CLI
 from aikito import cli_show as AIKITO_SHOW
-from aikito.cli_parser import AikitoArgumentParser
+from aikito.cli_parser import (
+    REMOTE_COMMAND_GROUPS,
+    TOP_LEVEL_COMMAND_GROUPS,
+    AikitoArgumentParser,
+)
 from aikito.compat import resolve_symlink_target
+from aikito.completion_schema import extract_cli_schema
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -1708,6 +1714,147 @@ class CliSubparserDescriptionTest(unittest.TestCase):
             self.assertNotEqual(desc_pos, -1)
             self.assertNotEqual(usage_pos, -1)
             self.assertLess(desc_pos, usage_pos)
+
+
+class CliGroupedHelpTest(unittest.TestCase):
+    @staticmethod
+    def _visible_subcommand_names(parser: argparse.ArgumentParser) -> list[str]:
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                return [
+                    sub.dest
+                    for sub in action._get_subactions()
+                    if sub.help != argparse.SUPPRESS
+                ]
+        return []
+
+    def test_top_level_command_groups_cover_all_visible_commands(self) -> None:
+        parser = AIKITO_CLI.build_parser()
+        visible = self._visible_subcommand_names(parser)
+        grouped = [name for _, names in TOP_LEVEL_COMMAND_GROUPS for name in names]
+
+        self.assertEqual(
+            len(grouped),
+            len(set(grouped)),
+            "Duplicate command in TOP_LEVEL_COMMAND_GROUPS",
+        )
+        self.assertEqual(set(grouped), set(visible))
+
+    def test_remote_command_groups_cover_all_visible_subcommands(self) -> None:
+        parser = AIKITO_CLI.build_parser()
+        remote_parser = None
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                remote_parser = action.choices["remote"]
+                break
+        assert remote_parser is not None
+        visible = self._visible_subcommand_names(remote_parser)
+        grouped = [name for _, names in REMOTE_COMMAND_GROUPS for name in names]
+
+        self.assertEqual(
+            len(grouped),
+            len(set(grouped)),
+            "Duplicate command in REMOTE_COMMAND_GROUPS",
+        )
+        self.assertEqual(set(grouped), set(visible))
+
+    def test_top_level_help_renders_scenario_groups_in_order(self) -> None:
+        help_text = AIKITO_CLI.build_parser().format_help()
+
+        self.assertIn("usage: aikito [-h] [-v] [--debug] <command> ...", help_text)
+        self.assertNotIn("positional arguments:", help_text)
+        self.assertNotIn("Other Commands:", help_text)
+        self.assertIn("rm (remove)", help_text)
+        self.assertIn(
+            "Run 'aikito <command> --help' for more information on a command.",
+            help_text,
+        )
+
+        positions = [
+            help_text.index(f"{title}:") for title, _ in TOP_LEVEL_COMMAND_GROUPS
+        ]
+        self.assertEqual(positions, sorted(positions))
+        self.assertLess(positions[-1], help_text.index("options:"))
+
+    def test_remote_help_renders_scenario_groups_in_order(self) -> None:
+        parser = AIKITO_CLI.build_parser()
+        remote_parser = None
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                remote_parser = action.choices["remote"]
+                break
+        assert remote_parser is not None
+
+        help_text = remote_parser.format_help()
+        self.assertIn("usage: aikito remote [-h] <command> ...", help_text)
+        self.assertNotIn("positional arguments:", help_text)
+        self.assertNotIn("Other Commands:", help_text)
+        self.assertIn("stop (disable)", help_text)
+        self.assertIn(
+            "Run 'aikito remote <command> --help' for more information on a command.",
+            help_text,
+        )
+
+        positions = [help_text.index(f"{title}:") for title, _ in REMOTE_COMMAND_GROUPS]
+        self.assertEqual(positions, sorted(positions))
+        self.assertLess(positions[-1], help_text.index("options:"))
+
+    def test_grouped_help_hides_suppressed_and_preserves_ungrouped_commands(
+        self,
+    ) -> None:
+        parser = AikitoArgumentParser(
+            prog="demo",
+            command_groups=(("Core", ("alpha",)),),
+        )
+        subparsers = parser.add_subparsers(dest="command", metavar="<command>")
+        subparsers.add_parser("alpha", help="Alpha command")
+        subparsers.add_parser("secret", help=argparse.SUPPRESS)
+        subparsers.add_parser("extra", help="Ungrouped command")
+
+        help_text = parser.format_help()
+        self.assertIn("Core:", help_text)
+        self.assertIn("alpha", help_text)
+        self.assertNotIn("secret", help_text)
+        self.assertIn("Other Commands:", help_text)
+        self.assertIn("extra", help_text)
+        self.assertLess(help_text.index("Core:"), help_text.index("Other Commands:"))
+
+    def test_cli_help_subprocess_exits_zero_with_grouped_output(self) -> None:
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT / "src")
+        for argv, expected_headers in (
+            (["--help"], ("Setup & Sync:", "Manage Resources:", "Utilities:")),
+            (
+                ["remote", "--help"],
+                (
+                    "Connection & Binding:",
+                    "Sync & Background Service:",
+                    "Keys & Credentials:",
+                ),
+            ),
+        ):
+            result = subprocess.run(
+                [sys.executable, "-m", "aikito", *argv],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for header in expected_headers:
+                self.assertIn(header, result.stdout)
+
+    def test_grouped_help_preserves_completion_cli_schema(self) -> None:
+        schema = extract_cli_schema(AIKITO_CLI.build_parser())
+        commands = schema["commands"]
+        for _, names in TOP_LEVEL_COMMAND_GROUPS:
+            for name in names:
+                self.assertIn(name, commands)
+        self.assertIn("remove", commands)
+        remote_commands = commands["remote"]["subcommands"]
+        for _, names in REMOTE_COMMAND_GROUPS:
+            for name in names:
+                self.assertIn(name, remote_commands)
+        self.assertIn("disable", remote_commands)
 
 
 class CliGitCommandTest(unittest.TestCase):

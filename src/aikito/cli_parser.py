@@ -3,11 +3,29 @@
 import argparse
 import os
 import sys
+from collections.abc import Sequence
 from importlib import import_module
 from pathlib import Path
 from typing import Any
 
 from . import __version__
+
+TOP_LEVEL_COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Setup & Sync", ("init", "adopt", "sync", "auth")),
+    ("Inspect & Diagnose", ("status", "diff", "doctor", "web")),
+    ("Manage Resources", ("show", "add", "edit", "rename", "rm", "maintain")),
+    ("Remote & Workspace", ("remote", "git", "import", "migrate")),
+    ("Utilities", ("path", "completion", "version")),
+)
+
+REMOTE_COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Connection & Binding", ("bind", "unbind", "claim")),
+    (
+        "Sync & Background Service",
+        ("sync", "watch", "start", "restart", "stop", "status"),
+    ),
+    ("Keys & Credentials", ("key", "credential")),
+)
 
 COMPLETION_CANDIDATE_CATEGORIES: tuple[str, ...] = (
     "projects",
@@ -77,20 +95,88 @@ class AikitoSubParsersAction(argparse._SubParsersAction):
 class AikitoArgumentParser(argparse.ArgumentParser):
     """ArgumentParser registering AikitoSubParsersAction by default and formatting description first."""
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        *args: Any,
+        command_groups: Sequence[tuple[str, Sequence[str]]] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self._command_groups = (
+            tuple((title, tuple(names)) for title, names in command_groups)
+            if command_groups is not None
+            else None
+        )
         super().__init__(*args, **kwargs)
         self.register("action", "parsers", AikitoSubParsersAction)
+
+    def _find_subparsers_action(self) -> argparse._SubParsersAction | None:
+        for action in self._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                return action
+        return None
+
+    def _add_grouped_commands(
+        self,
+        formatter: argparse.HelpFormatter,
+        sub_action: argparse._SubParsersAction,
+    ) -> None:
+        assert self._command_groups is not None
+        by_name: dict[str, argparse.Action] = {}
+        ordered_visible: list[argparse.Action] = []
+        for choice_action in sub_action._get_subactions():
+            if choice_action.help == argparse.SUPPRESS:
+                continue
+            by_name[choice_action.dest] = choice_action
+            ordered_visible.append(choice_action)
+
+        seen: set[str] = set()
+        for group_title, command_names in self._command_groups:
+            group_actions: list[argparse.Action] = []
+            for name in command_names:
+                action = by_name.get(name)
+                if action is not None and name not in seen:
+                    group_actions.append(action)
+                    seen.add(name)
+            if group_actions:
+                formatter.start_section(group_title)
+                formatter.add_arguments(group_actions)
+                formatter.end_section()
+
+        ungrouped = [action for action in ordered_visible if action.dest not in seen]
+        if ungrouped:
+            formatter.start_section("Other Commands")
+            formatter.add_arguments(ungrouped)
+            formatter.end_section()
 
     def format_help(self) -> str:
         formatter = self._get_formatter()
         if self.description:
             formatter.add_text(self.description)
         formatter.add_usage(self.usage, self._actions, self._mutually_exclusive_groups)
+
+        sub_action = self._find_subparsers_action() if self._command_groups else None
+        grouped_rendered = False
+
         for action_group in self._action_groups:
+            actions = action_group._group_actions
+            if sub_action is not None and sub_action in actions:
+                other_actions = [a for a in actions if a is not sub_action]
+                if other_actions:
+                    formatter.start_section(action_group.title)
+                    formatter.add_text(action_group.description)
+                    formatter.add_arguments(other_actions)
+                    formatter.end_section()
+                self._add_grouped_commands(formatter, sub_action)
+                grouped_rendered = True
+                continue
             formatter.start_section(action_group.title)
             formatter.add_text(action_group.description)
-            formatter.add_arguments(action_group._group_actions)
+            formatter.add_arguments(actions)
             formatter.end_section()
+
+        if sub_action is not None and not grouped_rendered:
+            self._add_grouped_commands(formatter, sub_action)
+
         formatter.add_text(self.epilog)
         return formatter.format_help()
 
@@ -1002,8 +1088,12 @@ def _register_remote_commands(subparsers: Any, h: dict[str, Any]) -> None:
     p_remote = subparsers.add_parser(
         "remote",
         help="Manage external remote store synchronization and bindings",
+        command_groups=REMOTE_COMMAND_GROUPS,
+        epilog="Run 'aikito remote <command> --help' for more information on a command.",
     )
-    remote_subparsers = p_remote.add_subparsers(dest="remote_target", required=True)
+    remote_subparsers = p_remote.add_subparsers(
+        dest="remote_target", metavar="<command>", required=True
+    )
 
     # remote bind [url] [--token-env <VAR>] [--workspace <PATH>]
     p_remote_bind = remote_subparsers.add_parser(
@@ -1668,6 +1758,8 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     parser = AikitoArgumentParser(
         prog="aikito",
         description="Agent Workspace Resource Management & Synchronization CLI Tool",
+        command_groups=TOP_LEVEL_COMMAND_GROUPS,
+        epilog="Run 'aikito <command> --help' for more information on a command.",
     )
     parser.add_argument(
         "-v",
@@ -1681,7 +1773,9 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Print full Python traceback on unexpected errors",
     )
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers = parser.add_subparsers(
+        dest="command", metavar="<command>", required=True
+    )
 
     _register_workspace_commands(subparsers, h)
     _register_add_and_adopt_commands(subparsers, h)
