@@ -1283,6 +1283,7 @@ def test_process_service_start_closes_log_file_handle(tmp_path: Path) -> None:
         return MagicMock()
 
     with (
+        patch.object(mgr, "get_log_path", return_value=ws / "worker.log"),
         patch.object(mgr, "get_command", return_value=["aikito", "remote", "worker"]),
         patch("aikito.workspace.service.subprocess.Popen", side_effect=fake_popen),
     ):
