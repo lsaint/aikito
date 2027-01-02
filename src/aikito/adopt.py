@@ -25,7 +25,7 @@ from .agents import (
     load_agent_definitions,
 )
 from .compat import atomic_write_bytes, is_same_target_location
-from .diagnostics import Finding, FindingAction
+from .diagnostics import Finding, FindingAction, format_finding_lines
 from .frontmatter import _parse_markdown_frontmatter
 from .mcp.adapters import MCP_ADAPTERS, MCPAdapter
 from .mcp.model import MCPConfigError
@@ -34,7 +34,6 @@ from .mcp.redact import (
     sanitize_mcp_headers,
     sanitize_mcp_url,
 )
-from .render import render_finding_lines
 from .subagent_adapters import SUBAGENT_ADAPTERS
 from .toml_edit import format_toml_key, format_toml_value
 from .templating import (
@@ -1566,7 +1565,7 @@ def execute_adoption(
     if findings:
         print("", file=sys.stderr)
         for finding in findings:
-            for line in render_finding_lines(finding):
+            for line in format_finding_lines(finding):
                 print(line, file=sys.stderr)
         print(
             "[ERROR] Adoption blocked; no files were modified. Resolve the "

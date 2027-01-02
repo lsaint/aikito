@@ -64,16 +64,17 @@ class ArchitectureDependencyTests(unittest.TestCase):
         from aikito.agents import BUILTIN_AGENTS
 
         violations = []
-        paths = (
-            "agents.py",
-            "subagent.py",
-            "doctor.py",
-            "inspection.py",
-            "mcp/planner.py",
-            "mcp/executor.py",
-        )
-        for relative in paths:
-            tree = ast.parse((SRC / relative).read_text())
+        paths = [
+            SRC / "agents.py",
+            SRC / "subagent.py",
+            *sorted((SRC / "doctor").rglob("*.py")),
+            SRC / "inspection.py",
+            SRC / "mcp/planner.py",
+            SRC / "mcp/executor.py",
+        ]
+        for file_path in paths:
+            relative = str(file_path.relative_to(SRC))
+            tree = ast.parse(file_path.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Compare):
                     continue
@@ -294,7 +295,7 @@ class ArchitectureDependencyTests(unittest.TestCase):
 
     def test_status_and_doctor_do_not_access_domain_action(self) -> None:
         """Status and doctor consume shared inspection facts, not domain plans or actions."""
-        target_files = [SRC / "status.py", SRC / "doctor.py"]
+        target_files = [SRC / "status.py", *sorted((SRC / "doctor").rglob("*.py"))]
         violations: list[str] = []
         forbidden_builders = {
             "build_global_instruction_batch",
@@ -542,12 +543,16 @@ for name in aikito.workspace.__all__:
 
     def test_doctor_and_status_are_peers(self) -> None:
         """doctor and status are peers; neither may import the other."""
-        pairs = (("doctor.py", "status"), ("status.py", "doctor"))
+        pairs = [
+            *((path, "status") for path in sorted((SRC / "doctor").rglob("*.py"))),
+            (SRC / "status.py", "doctor"),
+        ]
         violations: list[str] = []
-        for relative, forbidden in pairs:
+        for file_path, forbidden in pairs:
+            relative = str(file_path.relative_to(SRC))
             tree = ast.parse(
-                (SRC / relative).read_text(encoding="utf-8"),
-                filename=str(SRC / relative),
+                file_path.read_text(encoding="utf-8"),
+                filename=str(file_path),
             )
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.module:
@@ -565,13 +570,51 @@ for name in aikito.workspace.__all__:
                             )
         self.assertEqual(violations, [])
 
+    def test_doctor_reexport_surface_and_isolation_locked(self) -> None:
+        """Lock public re-export surface of aikito.doctor and forbid sys.modules lookups."""
+        import aikito.doctor
+
+        expected_exports = {
+            "check_adoption",
+            "check_config_syntax",
+            "check_conflict_markers",
+            "check_drift",
+            "check_environment",
+            "check_local_state",
+            "check_memory_integrity",
+            "check_orphans",
+            "check_projects",
+            "check_security",
+            "check_symlinks",
+            "check_validation",
+            "run_doctor",
+            "run_doctor_fixes",
+        }
+        self.assertTrue(hasattr(aikito.doctor, "__all__"))
+        self.assertEqual(set(aikito.doctor.__all__), expected_exports)
+
+        sys_modules_violations = [
+            str(path.relative_to(SRC))
+            for path in sorted((SRC / "doctor").rglob("*.py"))
+            if "sys.modules" in path.read_text(encoding="utf-8")
+        ]
+        self.assertEqual(sys_modules_violations, [])
+
     def test_domain_collection_modules_do_not_import_render(self) -> None:
         """Diagnostics and status collectors import models from report_models, not render."""
+        target_files = [
+            *sorted((SRC / "doctor").rglob("*.py")),
+            SRC / "status.py",
+            SRC / "resolve.py",
+            SRC / "report_models.py",
+            SRC / "adopt.py",
+        ]
         violations: list[str] = []
-        for relative in ("doctor.py", "status.py", "resolve.py", "report_models.py"):
+        for file_path in target_files:
+            relative = str(file_path.relative_to(SRC))
             tree = ast.parse(
-                (SRC / relative).read_text(encoding="utf-8"),
-                filename=str(SRC / relative),
+                file_path.read_text(encoding="utf-8"),
+                filename=str(file_path),
             )
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom) and node.module:
@@ -587,6 +630,53 @@ for name in aikito.workspace.__all__:
                             violations.append(
                                 f"{relative}:{node.lineno} imports {alias.name}"
                             )
+        self.assertEqual(violations, [])
+
+    def test_domain_modules_do_not_import_cli_or_presentation(self) -> None:
+        """Core domain and workspace modules must not import CLI, web, completion, or render modules."""
+        presentation_modules = {
+            "cli",
+            "cli_parser",
+            "cli_show",
+            "completion",
+            "completion_powershell",
+            "completion_schema",
+            "remote_claim_cli",
+            "remote_cli",
+            "remote_key_cli",
+            "render",
+            "web_console",
+        }
+        # Only WorkspaceSyncPlan.render() lazily delegates to aikito.render for backwards compatibility.
+        allowed_render_callers = {("workspace/sync.py", "render")}
+        violations: list[str] = []
+
+        for path in sorted(
+            p for p in SRC.rglob("*.py") if "__pycache__" not in p.parts
+        ):
+            relative = path.relative_to(SRC).as_posix()
+            top_name = path.relative_to(SRC).parts[0].removesuffix(".py")
+            if top_name in presentation_modules or top_name == "__main__":
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                imported_top: str | None = None
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    imported_top = node.module.removeprefix("aikito.").split(".")[0]
+                elif isinstance(node, ast.Import):
+                    for alias in node.names:
+                        cand = alias.name.removeprefix("aikito.").split(".")[0]
+                        if cand in presentation_modules:
+                            imported_top = cand
+                            break
+                if imported_top not in presentation_modules:
+                    continue
+                if (relative, imported_top) in allowed_render_callers:
+                    continue
+                violations.append(
+                    f"{relative}:{node.lineno} imports presentation module '{imported_top}'"
+                )
+
         self.assertEqual(violations, [])
 
 

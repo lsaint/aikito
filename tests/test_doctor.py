@@ -512,7 +512,7 @@ class CheckConfigSyntaxTest(unittest.TestCase):
         )
 
         with patch(
-            "aikito.doctor.detect_existing_agents",
+            "aikito.doctor.config.detect_existing_agents",
             return_value=[("Grok Build", self.home / ".grok")],
         ):
             section = check_config_syntax(self.aikito_dir, self.home)
@@ -706,9 +706,7 @@ instruction_path = ".shared/AGENTS.md"
 """.strip(),
         )
 
-        with patch(
-            "aikito.doctor.classify_symlink", wraps=classify_symlink
-        ) as classify:
+        with patch("aikito.link.classify_symlink", wraps=classify_symlink) as classify:
             section = check_symlinks(self.aikito_dir, self.home)
 
         self.assertEqual(classify.call_count, 0)

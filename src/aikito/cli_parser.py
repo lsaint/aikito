@@ -55,7 +55,7 @@ def _non_negative_int(value: str) -> int:
     try:
         val = int(value)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"invalid integer value: '{value}'")
+        raise argparse.ArgumentTypeError(f"invalid integer value: '{value}'") from None
     if val < 0:
         raise argparse.ArgumentTypeError(f"line count must be >= 0, got {val}")
     return val
@@ -210,80 +210,7 @@ def _get_handlers(handlers: dict[str, Any] | None = None) -> dict[str, Any]:
     }
 
 
-def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentParser:
-    h = _get_handlers(handlers)
-    cmd_add_mcp = h["cmd_add_mcp"]
-    cmd_add_skill = h["cmd_add_skill"]
-    cmd_add_subagent = h["cmd_add_subagent"]
-    cmd_adopt = h["cmd_adopt"]
-    cmd_completion = h["cmd_completion"]
-    cmd_diff = h["cmd_diff"]
-    cmd_doctor = h["cmd_doctor"]
-    cmd_edit_inbox = h["cmd_edit_inbox"]
-    cmd_edit_instructions = h["cmd_edit_instructions"]
-    cmd_edit_mcp = h["cmd_edit_mcp"]
-    cmd_edit_memory = h["cmd_edit_memory"]
-    cmd_edit_skill = h["cmd_edit_skill"]
-    cmd_edit_subagent = h["cmd_edit_subagent"]
-    cmd_git = h["cmd_git"]
-    cmd_global_sync = h["cmd_global_sync"]
-    cmd_import_workspace = h["cmd_import_workspace"]
-    cmd_init = h["cmd_init"]
-    cmd_init_project = h["cmd_init_project"]
-    cmd_maintain_memory = h["cmd_maintain_memory"]
-    cmd_migrate_workspace_resources = h["cmd_migrate_workspace_resources"]
-    cmd_mcp_auth = h["cmd_mcp_auth"]
-    cmd_mcp_sync = h["cmd_mcp_sync"]
-    cmd_path_workspace = h["cmd_path_workspace"]
-    cmd_project_sync = h["cmd_project_sync"]
-    cmd_remote_bind = h["cmd_remote_bind"]
-    cmd_remote_credential = h["cmd_remote_credential"]
-    cmd_remote_restart = h["cmd_remote_restart"]
-    cmd_remote_start = h["cmd_remote_start"]
-    cmd_remote_status = h["cmd_remote_status"]
-    cmd_remote_stop = h["cmd_remote_stop"]
-    cmd_remote_sync = h["cmd_remote_sync"]
-    cmd_remote_unbind = h["cmd_remote_unbind"]
-    cmd_remote_watch = h["cmd_remote_watch"]
-    cmd_remote_claim = h["cmd_remote_claim"]
-    cmd_remote_key = h["cmd_remote_key"]
-    cmd_rename_memory = h["cmd_rename_memory"]
-    cmd_rm_inbox = h["cmd_rm_inbox"]
-    cmd_rm_mcp = h["cmd_rm_mcp"]
-    cmd_rm_memory = h["cmd_rm_memory"]
-    cmd_rm_skill = h["cmd_rm_skill"]
-    cmd_rm_subagent = h["cmd_rm_subagent"]
-    cmd_show_inbox = h["cmd_show_inbox"]
-    cmd_show_global = h["cmd_show_global"]
-    cmd_show_instructions = h["cmd_show_instructions"]
-    cmd_show_mcp = h["cmd_show_mcp"]
-    cmd_show_memory = h["cmd_show_memory"]
-    cmd_show_project = h["cmd_show_project"]
-    cmd_show_skill = h["cmd_show_skill"]
-    cmd_show_subagents = h["cmd_show_subagents"]
-    cmd_status = h["cmd_status"]
-    cmd_subagent_sync = h["cmd_subagent_sync"]
-    cmd_sync_all = h["cmd_sync_all"]
-    cmd_version = h["cmd_version"]
-    cmd_web = h["cmd_web"]
-    parser = AikitoArgumentParser(
-        prog="aikito",
-        description="Agent Workspace Resource Management & Synchronization CLI Tool",
-    )
-    parser.add_argument(
-        "-v",
-        "--version",
-        action="version",
-        version=f"%(prog)s {__version__}",
-        help="Show program's version number and exit",
-    )
-    parser.add_argument(
-        "--debug",
-        action="store_true",
-        help="Print full Python traceback on unexpected errors",
-    )
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
+def _register_workspace_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # version
     p_version = subparsers.add_parser(
         "version",
@@ -305,7 +232,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Output version and update status in JSON format",
     )
-    p_version.set_defaults(func=cmd_version)
+    p_version.set_defaults(func=h["cmd_version"])
 
     # path
     p_path = subparsers.add_parser(
@@ -315,7 +242,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     p_path_workspace = path_subparsers.add_parser(
         "workspace", help="Print the active workspace directory"
     )
-    p_path_workspace.set_defaults(func=cmd_path_workspace)
+    p_path_workspace.set_defaults(func=h["cmd_path_workspace"])
 
     # git
     p_git = subparsers.add_parser(
@@ -329,7 +256,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         metavar="[args...]",
         help="Arguments forwarded directly to git",
     )
-    p_git.set_defaults(func=cmd_git)
+    p_git.set_defaults(func=h["cmd_git"])
 
     p_migrate = subparsers.add_parser("migrate", help="Migrate workspace resources")
     migrate_subparsers = p_migrate.add_subparsers(dest="migrate_target", required=True)
@@ -340,7 +267,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     p_migrate_resources.add_argument(
         "--dry-run", action="store_true", help="Preview migration without writing"
     )
-    p_migrate_resources.set_defaults(func=cmd_migrate_workspace_resources)
+    p_migrate_resources.set_defaults(func=h["cmd_migrate_workspace_resources"])
 
     p_import = subparsers.add_parser("import", help="Import workspace resources")
     import_subparsers = p_import.add_subparsers(dest="import_target", required=True)
@@ -370,7 +297,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         metavar="RESOURCE_ID",
         help="Resolve a conflict by importing the source resource; repeat for multiple IDs",
     )
-    p_import_workspace.set_defaults(func=cmd_import_workspace)
+    p_import_workspace.set_defaults(func=h["cmd_import_workspace"])
 
     # init
     p_init = subparsers.add_parser("init", help="Initialize a workspace or project")
@@ -391,7 +318,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Overwrite template files if they already exist",
     )
-    p_init_workspace.set_defaults(func=cmd_init)
+    p_init_workspace.set_defaults(func=h["cmd_init"])
 
     p_init_project = init_subparsers.add_parser(
         "project",
@@ -413,8 +340,10 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "--description",
         help="Initial human-readable project description",
     )
-    p_init_project.set_defaults(func=cmd_init_project)
+    p_init_project.set_defaults(func=h["cmd_init_project"])
 
+
+def _register_add_and_adopt_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # add
     p_add = subparsers.add_parser(
         "add",
@@ -466,7 +395,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Replace an existing canonical skill with the complete --from snapshot",
     )
-    p_add_skill.set_defaults(func=cmd_add_skill)
+    p_add_skill.set_defaults(func=h["cmd_add_skill"])
 
     # add subagent
     p_add_subagent = add_subparsers.add_parser(
@@ -506,7 +435,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Replace an existing subagent definition with the --from source",
     )
-    p_add_subagent.set_defaults(func=cmd_add_subagent)
+    p_add_subagent.set_defaults(func=h["cmd_add_subagent"])
 
     # add mcp
     p_add_mcp = add_subparsers.add_parser(
@@ -556,7 +485,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Replace an existing canonical MCP server configuration (does not bypass agent conflict protections)",
     )
-    p_add_mcp.set_defaults(func=cmd_add_mcp)
+    p_add_mcp.set_defaults(func=h["cmd_add_mcp"])
 
     # adopt
     p_adopt = subparsers.add_parser(
@@ -586,16 +515,19 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         metavar="RESOURCE",
         help="Skip one explicit resource (instructions, agent/<name>, mcp/<name>, or subagent/<name>); repeatable",
     )
-    p_adopt.set_defaults(func=cmd_adopt)
+    p_adopt.set_defaults(func=h["cmd_adopt"])
+
+
+def _register_inspection_commands(subparsers: Any, h: dict[str, Any]) -> None:
+    cmd_diff = h["cmd_diff"]
 
     # status
     p_status = subparsers.add_parser(
         "status",
         help="Show top-level synchronization status dashboard",
     )
-
     add_color_args(p_status)
-    p_status.set_defaults(func=cmd_status)
+    p_status.set_defaults(func=h["cmd_status"])
 
     p_web = subparsers.add_parser(
         "web",
@@ -612,7 +544,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Do not open the default browser",
     )
-    p_web.set_defaults(func=cmd_web)
+    p_web.set_defaults(func=h["cmd_web"])
 
     # diff
     p_diff = subparsers.add_parser(
@@ -703,6 +635,8 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     )
     p_diff_subagent.set_defaults(func=cmd_diff)
 
+
+def _register_sync_and_maintenance_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # maintain memory
     p_maintain = subparsers.add_parser(
         "maintain",
@@ -726,7 +660,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="codex",
         help="Configured Agent runner to launch (default: codex)",
     )
-    p_maintain_memory.set_defaults(func=cmd_maintain_memory)
+    p_maintain_memory.set_defaults(func=h["cmd_maintain_memory"])
 
     # auth & drill-down subparsers
     p_auth = subparsers.add_parser(
@@ -742,7 +676,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     )
     p_auth_mcp.add_argument("agent", help="Agent name, for example codex or opencode")
     p_auth_mcp.add_argument("server", help="Canonical server name")
-    p_auth_mcp.set_defaults(func=cmd_mcp_auth)
+    p_auth_mcp.set_defaults(func=h["cmd_mcp_auth"])
 
     # sync & drill-down subparsers
     p_sync = subparsers.add_parser(
@@ -759,7 +693,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Show every item and path in the workspace synchronization plan",
     )
-    p_sync.set_defaults(func=cmd_sync_all)
+    p_sync.set_defaults(func=h["cmd_sync_all"])
     sync_subparsers = p_sync.add_subparsers(dest="sync_target", required=False)
 
     # sync global
@@ -773,7 +707,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=argparse.SUPPRESS,
         help="Report changes without modifying global runtime links",
     )
-    p_sync_global.set_defaults(func=cmd_global_sync)
+    p_sync_global.set_defaults(func=h["cmd_global_sync"])
 
     # sync project <project_name> [project_path]
     p_sync_project = sync_subparsers.add_parser(
@@ -813,7 +747,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
             "project (pull project changes into workspace), detach (remove from project selection)"
         ),
     )
-    p_sync_project.set_defaults(func=cmd_project_sync)
+    p_sync_project.set_defaults(func=h["cmd_project_sync"])
 
     # sync mcp
     p_sync_mcp = sync_subparsers.add_parser(
@@ -831,7 +765,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Replace conflicting managed entries after manual review",
     )
-    p_sync_mcp.set_defaults(func=cmd_mcp_sync)
+    p_sync_mcp.set_defaults(func=h["cmd_mcp_sync"])
 
     # sync subagents (and alias subagent)
     p_sync_subagent = sync_subparsers.add_parser(
@@ -855,8 +789,215 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Remove managed subagent files that are no longer defined",
     )
-    p_sync_subagent.set_defaults(func=cmd_subagent_sync)
+    p_sync_subagent.set_defaults(func=h["cmd_subagent_sync"])
 
+
+def _register_remote_key_commands(remote_subparsers: Any, cmd_remote_key: Any) -> None:
+    # Remote keys initialize or unlock the single encrypted synchronization path.
+    p_remote_key = remote_subparsers.add_parser(
+        "key", help="Manage encrypted keys, recovery and synchronization"
+    )
+    key_subparsers = p_remote_key.add_subparsers(dest="key_action", required=True)
+
+    p_key_fetch = key_subparsers.add_parser(
+        "fetch", help="Fetch and pin a recipient public key from a fixed HTTPS origin"
+    )
+    p_key_fetch.add_argument(
+        "--workspace", required=True, help="Initialized workspace boundary"
+    )
+    p_key_fetch.add_argument(
+        "--origin", required=True, help="Fixed HTTPS recipient origin"
+    )
+    p_key_fetch.add_argument(
+        "--output", required=True, help="New recipient public key JSON file"
+    )
+    p_key_fetch.add_argument(
+        "--accept-key-change",
+        action="store_true",
+        help="Explicitly replace a changed recipient pin",
+    )
+    p_key_fetch.set_defaults(func=cmd_remote_key)
+
+    p_key_submit = key_subparsers.add_parser(
+        "submit",
+        help="Submit one scoped package to a pinned HTTPS recipient for verification",
+    )
+    p_key_submit.add_argument("--workspace", required=True)
+    p_key_submit.add_argument("--origin", required=True)
+    p_key_submit.add_argument("--package", required=True)
+    p_key_submit.add_argument("--authorization", required=True)
+    p_key_submit.add_argument(
+        "--account", required=True, help="Independently selected account ID"
+    )
+    p_key_submit.add_argument(
+        "--collection",
+        required=True,
+        help="Explicit supported collection; private configuration is excluded",
+    )
+    p_key_submit.add_argument(
+        "--permission",
+        choices=("read", "write"),
+        default="read",
+        help="Explicit permission; defaults to read",
+    )
+    p_key_submit.set_defaults(func=cmd_remote_key)
+
+    p_key_path = key_subparsers.add_parser(
+        "path", help="Display the device key storage path without reading keys"
+    )
+    p_key_path.add_argument(
+        "--vault-id", help="Display the path for a public vault identity"
+    )
+    p_key_path.add_argument(
+        "--workspace", help="Workspace whose boundary must be preserved"
+    )
+    p_key_path.set_defaults(func=cmd_remote_key)
+
+    p_key_inspect = key_subparsers.add_parser(
+        "inspect", help="Discover encrypted resources in one bounded read-only round"
+    )
+    p_key_inspect.add_argument(
+        "--workspace",
+        required=True,
+        help="Initialized workspace with an existing remote binding",
+    )
+    p_key_inspect.set_defaults(func=cmd_remote_key)
+
+    p_key_initialize = key_subparsers.add_parser(
+        "initialize", help="Initialize encryption on an empty bound Store using CAS"
+    )
+    p_key_initialize.add_argument(
+        "--workspace",
+        required=True,
+        help="Initialized workspace with an existing binding",
+    )
+    p_key_initialize.add_argument(
+        "--recovery-output-fd",
+        type=int,
+        help="Write the one-time recovery code to this explicit descriptor",
+    )
+    p_key_initialize.set_defaults(func=cmd_remote_key)
+
+    p_key_export = key_subparsers.add_parser(
+        "export",
+        help="Seal explicitly selected resource collection keys to a recipient",
+    )
+    p_key_export.add_argument(
+        "--workspace", required=True, help="Unlocked bound workspace"
+    )
+    p_key_export.add_argument(
+        "--collection",
+        required=True,
+        help="Explicit supported collection; authorization fixes the protocol version",
+    )
+    p_key_export.add_argument(
+        "--recipient", required=True, help="Trusted recipient public key JSON file"
+    )
+    p_key_export.add_argument(
+        "--authorization",
+        required=True,
+        help="Canonical single-use authorization request JSON file",
+    )
+    p_key_export.add_argument(
+        "--output", required=True, help="New encrypted export file; never overwrites"
+    )
+    p_key_export.add_argument(
+        "--permission",
+        choices=("read", "write"),
+        default="read",
+        help="Explicit permission; write includes reading and requires matching authorization",
+    )
+    p_key_export.set_defaults(func=cmd_remote_key)
+
+    p_key_storage = key_subparsers.add_parser(
+        "storage",
+        help="Explicitly select file or native protection for an unlocked Vault",
+    )
+    p_key_storage.add_argument(
+        "--workspace", required=True, help="Unlocked bound workspace"
+    )
+    p_key_storage.add_argument("--backend", choices=("file", "native"), required=True)
+    p_key_storage.set_defaults(func=cmd_remote_key)
+
+    p_key_recover = key_subparsers.add_parser(
+        "recover", help="Recover a device key from a canonical recovery header"
+    )
+    recovery_source = p_key_recover.add_mutually_exclusive_group(required=True)
+    recovery_source.add_argument(
+        "--header", help="File containing the public canonical recovery header"
+    )
+    recovery_source.add_argument(
+        "--endpoint", help="Recover and bind directly to an encrypted Store endpoint"
+    )
+    p_key_recover.add_argument(
+        "--sync-id", help="Expected Store identity; required with --header"
+    )
+    p_key_recover.add_argument(
+        "--token-env",
+        default="AIKITO_REMOTE_TOKEN",
+        help="Environment variable containing the Store Bearer Token",
+    )
+    p_key_recover.add_argument(
+        "--workspace",
+        required=True,
+        help="Initialized local workspace; keys are stored outside it",
+    )
+    p_key_recover.add_argument(
+        "--recovery-fd",
+        type=int,
+        help="Read the recovery code from this descriptor instead of a secure terminal",
+    )
+    p_key_recover.add_argument(
+        "--file-storage",
+        action="store_true",
+        help="Explicitly restore a verified native record to owner-only file storage",
+    )
+    p_key_recover.set_defaults(func=cmd_remote_key)
+
+
+def _register_remote_credential_commands(
+    remote_subparsers: Any, cmd_remote_credential: Any
+) -> None:
+    # remote credential {set,list,path}
+    p_remote_cred = remote_subparsers.add_parser(
+        "credential",
+        help="Manage credentials in secure configuration storage",
+    )
+    cred_subparsers = p_remote_cred.add_subparsers(dest="cred_action", required=True)
+
+    p_cred_set = cred_subparsers.add_parser(
+        "set",
+        help="Store a credential in secure credentials storage",
+    )
+    p_cred_set.add_argument(
+        "key", help="Credential variable name (e.g. AIKITO_REMOTE_TOKEN)"
+    )
+    p_cred_set.add_argument(
+        "--stdin",
+        action="store_true",
+        help="Read credential value from standard input",
+    )
+    p_cred_set.add_argument(
+        "--keychain",
+        action="store_true",
+        help="Store credential in operating system keychain instead of configuration file",
+    )
+    p_cred_set.set_defaults(func=cmd_remote_credential)
+
+    p_cred_list = cred_subparsers.add_parser(
+        "list",
+        help="List configured credential names",
+    )
+    p_cred_list.set_defaults(func=cmd_remote_credential)
+
+    p_cred_path = cred_subparsers.add_parser(
+        "path",
+        help="Display path to secure credentials storage file",
+    )
+    p_cred_path.set_defaults(func=cmd_remote_credential)
+
+
+def _register_remote_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # remote & drill-down subparsers
     p_remote = subparsers.add_parser(
         "remote",
@@ -911,7 +1052,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    p_remote_bind.set_defaults(func=cmd_remote_bind)
+    p_remote_bind.set_defaults(func=h["cmd_remote_bind"])
 
     # remote unbind [--force] [--workspace <PATH>]
     p_remote_unbind = remote_subparsers.add_parser(
@@ -929,7 +1070,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    p_remote_unbind.set_defaults(func=cmd_remote_unbind)
+    p_remote_unbind.set_defaults(func=h["cmd_remote_unbind"])
 
     # remote sync [--dry-run | --apply] [--verbose] [--workspace <PATH>]
     p_remote_sync = remote_subparsers.add_parser(
@@ -958,7 +1099,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    p_remote_sync.set_defaults(func=cmd_remote_sync)
+    p_remote_sync.set_defaults(func=h["cmd_remote_sync"])
 
     # remote watch [--poll-interval <SEC>] [--debounce-ms <MS>] [--once] [--verbose] [--workspace <PATH>]
     p_remote_watch = remote_subparsers.add_parser(
@@ -999,7 +1140,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="Target workspace directory (default: resolved active workspace)",
     )
-    p_remote_watch.set_defaults(func=cmd_remote_watch)
+    p_remote_watch.set_defaults(func=h["cmd_remote_watch"])
 
     # remote start [--workspace <PATH>] [--mode <auto|system|process>]
     p_remote_start = remote_subparsers.add_parser(
@@ -1018,7 +1159,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    p_remote_start.set_defaults(func=cmd_remote_start)
+    p_remote_start.set_defaults(func=h["cmd_remote_start"])
 
     # remote restart [--workspace <PATH>] [--mode <auto|system|process>]
     p_remote_restart = remote_subparsers.add_parser(
@@ -1037,7 +1178,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    p_remote_restart.set_defaults(func=cmd_remote_restart)
+    p_remote_restart.set_defaults(func=h["cmd_remote_restart"])
 
     # remote stop [--workspace <PATH>] [--mode <auto|system|process>]
     p_remote_stop = remote_subparsers.add_parser(
@@ -1057,7 +1198,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default="auto",
         help="Service manager mode: auto, system, or process",
     )
-    p_remote_stop.set_defaults(func=cmd_remote_stop)
+    p_remote_stop.set_defaults(func=h["cmd_remote_stop"])
 
     # remote status [--workspace <PATH>] [--json] [--mode <auto|system|process>]
     p_remote_status = remote_subparsers.add_parser(
@@ -1095,7 +1236,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Continuously follow live worker log lines (press Ctrl+C to exit; incompatible with --json)",
     )
-    p_remote_status.set_defaults(func=cmd_remote_status)
+    p_remote_status.set_defaults(func=h["cmd_remote_status"])
 
     p_remote_claim = remote_subparsers.add_parser(
         "claim", help="Prove ownership of the bound HTTPS Store to an explicit account"
@@ -1110,199 +1251,13 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     p_remote_claim.add_argument(
         "--account", required=True, help="Independently selected account ID"
     )
-    p_remote_claim.set_defaults(func=cmd_remote_claim)
+    p_remote_claim.set_defaults(func=h["cmd_remote_claim"])
 
-    # Remote keys initialize or unlock the single encrypted synchronization path.
-    p_remote_key = remote_subparsers.add_parser(
-        "key", help="Manage encrypted keys, recovery and synchronization"
-    )
-    key_subparsers = p_remote_key.add_subparsers(dest="key_action", required=True)
-    p_key_fetch = key_subparsers.add_parser(
-        "fetch", help="Fetch and pin a recipient public key from a fixed HTTPS origin"
-    )
-    p_key_fetch.add_argument(
-        "--workspace", required=True, help="Initialized workspace boundary"
-    )
-    p_key_fetch.add_argument(
-        "--origin", required=True, help="Fixed HTTPS recipient origin"
-    )
-    p_key_fetch.add_argument(
-        "--output", required=True, help="New recipient public key JSON file"
-    )
-    p_key_fetch.add_argument(
-        "--accept-key-change",
-        action="store_true",
-        help="Explicitly replace a changed recipient pin",
-    )
-    p_key_fetch.set_defaults(func=cmd_remote_key)
-    p_key_submit = key_subparsers.add_parser(
-        "submit",
-        help="Submit one scoped package to a pinned HTTPS recipient for verification",
-    )
-    p_key_submit.add_argument("--workspace", required=True)
-    p_key_submit.add_argument("--origin", required=True)
-    p_key_submit.add_argument("--package", required=True)
-    p_key_submit.add_argument("--authorization", required=True)
-    p_key_submit.add_argument(
-        "--account", required=True, help="Independently selected account ID"
-    )
-    p_key_submit.add_argument(
-        "--collection",
-        required=True,
-        help="Explicit supported collection; private configuration is excluded",
-    )
-    p_key_submit.add_argument(
-        "--permission",
-        choices=("read", "write"),
-        default="read",
-        help="Explicit permission; defaults to read",
-    )
-    p_key_submit.set_defaults(func=cmd_remote_key)
-    p_key_path = key_subparsers.add_parser(
-        "path", help="Display the device key storage path without reading keys"
-    )
-    p_key_path.add_argument(
-        "--vault-id", help="Display the path for a public vault identity"
-    )
-    p_key_path.add_argument(
-        "--workspace", help="Workspace whose boundary must be preserved"
-    )
-    p_key_path.set_defaults(func=cmd_remote_key)
-    p_key_inspect = key_subparsers.add_parser(
-        "inspect", help="Discover encrypted resources in one bounded read-only round"
-    )
-    p_key_inspect.add_argument(
-        "--workspace",
-        required=True,
-        help="Initialized workspace with an existing remote binding",
-    )
-    p_key_inspect.set_defaults(func=cmd_remote_key)
-    p_key_initialize = key_subparsers.add_parser(
-        "initialize", help="Initialize encryption on an empty bound Store using CAS"
-    )
-    p_key_initialize.add_argument(
-        "--workspace",
-        required=True,
-        help="Initialized workspace with an existing binding",
-    )
-    p_key_initialize.add_argument(
-        "--recovery-output-fd",
-        type=int,
-        help="Write the one-time recovery code to this explicit descriptor",
-    )
-    p_key_initialize.set_defaults(func=cmd_remote_key)
-    p_key_export = key_subparsers.add_parser(
-        "export",
-        help="Seal explicitly selected resource collection keys to a recipient",
-    )
-    p_key_export.add_argument(
-        "--workspace", required=True, help="Unlocked bound workspace"
-    )
-    p_key_export.add_argument(
-        "--collection",
-        required=True,
-        help="Explicit supported collection; authorization fixes the protocol version",
-    )
-    p_key_export.add_argument(
-        "--recipient", required=True, help="Trusted recipient public key JSON file"
-    )
-    p_key_export.add_argument(
-        "--authorization",
-        required=True,
-        help="Canonical single-use authorization request JSON file",
-    )
-    p_key_export.add_argument(
-        "--output", required=True, help="New encrypted export file; never overwrites"
-    )
-    p_key_export.add_argument(
-        "--permission",
-        choices=("read", "write"),
-        default="read",
-        help="Explicit permission; write includes reading and requires matching authorization",
-    )
-    p_key_export.set_defaults(func=cmd_remote_key)
-    p_key_storage = key_subparsers.add_parser(
-        "storage",
-        help="Explicitly select file or native protection for an unlocked Vault",
-    )
-    p_key_storage.add_argument(
-        "--workspace", required=True, help="Unlocked bound workspace"
-    )
-    p_key_storage.add_argument("--backend", choices=("file", "native"), required=True)
-    p_key_storage.set_defaults(func=cmd_remote_key)
-    p_key_recover = key_subparsers.add_parser(
-        "recover", help="Recover a device key from a canonical recovery header"
-    )
-    recovery_source = p_key_recover.add_mutually_exclusive_group(required=True)
-    recovery_source.add_argument(
-        "--header", help="File containing the public canonical recovery header"
-    )
-    recovery_source.add_argument(
-        "--endpoint", help="Recover and bind directly to an encrypted Store endpoint"
-    )
-    p_key_recover.add_argument(
-        "--sync-id", help="Expected Store identity; required with --header"
-    )
-    p_key_recover.add_argument(
-        "--token-env",
-        default="AIKITO_REMOTE_TOKEN",
-        help="Environment variable containing the Store Bearer Token",
-    )
-    p_key_recover.add_argument(
-        "--workspace",
-        required=True,
-        help="Initialized local workspace; keys are stored outside it",
-    )
-    p_key_recover.add_argument(
-        "--recovery-fd",
-        type=int,
-        help="Read the recovery code from this descriptor instead of a secure terminal",
-    )
-    p_key_recover.add_argument(
-        "--file-storage",
-        action="store_true",
-        help="Explicitly restore a verified native record to owner-only file storage",
-    )
-    p_key_recover.set_defaults(func=cmd_remote_key)
+    _register_remote_key_commands(remote_subparsers, h["cmd_remote_key"])
+    _register_remote_credential_commands(remote_subparsers, h["cmd_remote_credential"])
 
-    # remote credential {set,list,path}
-    p_remote_cred = remote_subparsers.add_parser(
-        "credential",
-        help="Manage credentials in secure configuration storage",
-    )
-    cred_subparsers = p_remote_cred.add_subparsers(dest="cred_action", required=True)
 
-    p_cred_set = cred_subparsers.add_parser(
-        "set",
-        help="Store a credential in secure credentials storage",
-    )
-    p_cred_set.add_argument(
-        "key", help="Credential variable name (e.g. AIKITO_REMOTE_TOKEN)"
-    )
-    p_cred_set.add_argument(
-        "--stdin",
-        action="store_true",
-        help="Read credential value from standard input",
-    )
-    p_cred_set.add_argument(
-        "--keychain",
-        action="store_true",
-        help="Store credential in operating system keychain instead of configuration file",
-    )
-    p_cred_set.set_defaults(func=cmd_remote_credential)
-
-    p_cred_list = cred_subparsers.add_parser(
-        "list",
-        help="List configured credential names",
-    )
-    p_cred_list.set_defaults(func=cmd_remote_credential)
-
-    p_cred_path = cred_subparsers.add_parser(
-        "path",
-        help="Display path to secure credentials storage file",
-    )
-    p_cred_path.set_defaults(func=cmd_remote_credential)
-
+def _register_show_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # show & drill-down subparsers
     p_show = subparsers.add_parser(
         "show",
@@ -1313,7 +1268,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
     p_show_global = show_subparsers.add_parser(
         "global", help="Inspect global runtime and automatic application"
     )
-    p_show_global.set_defaults(func=cmd_show_global)
+    p_show_global.set_defaults(func=h["cmd_show_global"])
 
     # show mcp
     p_show_mcp = show_subparsers.add_parser(
@@ -1339,7 +1294,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Run live checks, or discover tools for a targeted MCP server",
     )
     add_color_args(p_show_mcp)
-    p_show_mcp.set_defaults(func=cmd_show_mcp)
+    p_show_mcp.set_defaults(func=h["cmd_show_mcp"])
 
     # show subagents (and alias subagent)
     p_show_subagents = show_subparsers.add_parser(
@@ -1361,7 +1316,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Show subagent details across all agents, or narrow to a specific agent",
     )
     add_color_args(p_show_subagents)
-    p_show_subagents.set_defaults(func=cmd_show_subagents)
+    p_show_subagents.set_defaults(func=h["cmd_show_subagents"])
 
     # show instructions [target]
     p_show_instructions = show_subparsers.add_parser(
@@ -1375,7 +1330,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="global, a project name, or . for the current project",
     )
     add_color_args(p_show_instructions)
-    p_show_instructions.set_defaults(func=cmd_show_instructions)
+    p_show_instructions.set_defaults(func=h["cmd_show_instructions"])
 
     # show inbox [target]
     p_show_inbox = show_subparsers.add_parser(
@@ -1389,7 +1344,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Exact name or unique prefix of the inbox note",
     )
     add_color_args(p_show_inbox)
-    p_show_inbox.set_defaults(func=cmd_show_inbox)
+    p_show_inbox.set_defaults(func=h["cmd_show_inbox"])
 
     # show memory [target]
     p_show_memory = show_subparsers.add_parser(
@@ -1417,7 +1372,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Show memory notes across all projects and global scope even inside a project directory",
     )
     add_color_args(p_show_memory)
-    p_show_memory.set_defaults(func=cmd_show_memory)
+    p_show_memory.set_defaults(func=h["cmd_show_memory"])
 
     # show project [target]
     p_show_project = show_subparsers.add_parser(
@@ -1432,7 +1387,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Exact project name or unique prefix",
     )
     add_color_args(p_show_project)
-    p_show_project.set_defaults(func=cmd_show_project)
+    p_show_project.set_defaults(func=h["cmd_show_project"])
 
     # show skill [target]
     p_show_skill = show_subparsers.add_parser(
@@ -1447,8 +1402,10 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Exact name or unique prefix of the skill (e.g. durable-memory, dur)",
     )
     add_color_args(p_show_skill)
-    p_show_skill.set_defaults(func=cmd_show_skill)
+    p_show_skill.set_defaults(func=h["cmd_show_skill"])
 
+
+def _register_edit_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # edit & drill-down subparsers
     p_edit = subparsers.add_parser(
         "edit",
@@ -1465,7 +1422,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name, unique prefix, or path of the memory note (e.g. simplified-clean, global/example)",
     )
-    p_edit_memory.set_defaults(func=cmd_edit_memory)
+    p_edit_memory.set_defaults(func=h["cmd_edit_memory"])
 
     # edit inbox <target>
     p_edit_inbox = edit_subparsers.add_parser(
@@ -1476,7 +1433,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name or unique prefix of the inbox note",
     )
-    p_edit_inbox.set_defaults(func=cmd_edit_inbox)
+    p_edit_inbox.set_defaults(func=h["cmd_edit_inbox"])
 
     # edit instructions <target>
     p_edit_instructions = edit_subparsers.add_parser(
@@ -1489,7 +1446,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         default=None,
         help="global, a project name, or . for the current project (detected from cwd if omitted)",
     )
-    p_edit_instructions.set_defaults(func=cmd_edit_instructions)
+    p_edit_instructions.set_defaults(func=h["cmd_edit_instructions"])
 
     # edit skill <target>
     p_edit_skill = edit_subparsers.add_parser(
@@ -1501,7 +1458,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name or unique prefix of the skill (e.g. durable-memory, dur)",
     )
-    p_edit_skill.set_defaults(func=cmd_edit_skill)
+    p_edit_skill.set_defaults(func=h["cmd_edit_skill"])
 
     # edit subagent <target>
     p_edit_subagent = edit_subparsers.add_parser(
@@ -1513,7 +1470,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name or unique prefix of the subagent (e.g. verifier, jira)",
     )
-    p_edit_subagent.set_defaults(func=cmd_edit_subagent)
+    p_edit_subagent.set_defaults(func=h["cmd_edit_subagent"])
 
     # edit mcp <target>
     p_edit_mcp = edit_subparsers.add_parser(
@@ -1525,8 +1482,10 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name or unique prefix of the MCP server (e.g. atlassian-rovo, atl)",
     )
-    p_edit_mcp.set_defaults(func=cmd_edit_mcp)
+    p_edit_mcp.set_defaults(func=h["cmd_edit_mcp"])
 
+
+def _register_rename_and_rm_commands(subparsers: Any, h: dict[str, Any]) -> None:
     # rename
     p_rename = subparsers.add_parser(
         "rename",
@@ -1546,7 +1505,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "new_name",
         help="New kebab-case name for the note (at most 50 characters)",
     )
-    p_rename_memory.set_defaults(func=cmd_rename_memory)
+    p_rename_memory.set_defaults(func=h["cmd_rename_memory"])
 
     # rm (and alias remove)
     p_rm = subparsers.add_parser(
@@ -1579,7 +1538,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Force global removal even if referenced by projects (unregisters from all referencing projects)",
     )
-    p_rm_skill.set_defaults(func=cmd_rm_skill)
+    p_rm_skill.set_defaults(func=h["cmd_rm_skill"])
 
     p_rm_subagent = rm_subparsers.add_parser(
         "subagent",
@@ -1595,7 +1554,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Automatically synchronize and prune subagent from target agent platforms after removing",
     )
-    p_rm_subagent.set_defaults(func=cmd_rm_subagent)
+    p_rm_subagent.set_defaults(func=h["cmd_rm_subagent"])
 
     p_rm_mcp = rm_subparsers.add_parser(
         "mcp",
@@ -1616,7 +1575,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         action="store_true",
         help="Force removal from target agents even if config was modified outside aikito",
     )
-    p_rm_mcp.set_defaults(func=cmd_rm_mcp)
+    p_rm_mcp.set_defaults(func=h["cmd_rm_mcp"])
 
     p_rm_memory = rm_subparsers.add_parser(
         "memory",
@@ -1626,7 +1585,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name, unique prefix, or path of the memory note to remove",
     )
-    p_rm_memory.set_defaults(func=cmd_rm_memory)
+    p_rm_memory.set_defaults(func=h["cmd_rm_memory"])
 
     p_rm_inbox = rm_subparsers.add_parser(
         "inbox",
@@ -1636,7 +1595,13 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         "target",
         help="Exact name or unique prefix of the inbox note to remove",
     )
-    p_rm_inbox.set_defaults(func=cmd_rm_inbox)
+    p_rm_inbox.set_defaults(func=h["cmd_rm_inbox"])
+
+
+def _register_doctor_and_completion_commands(
+    subparsers: Any, h: dict[str, Any]
+) -> None:
+    cmd_completion = h["cmd_completion"]
 
     # doctor
     p_doctor = subparsers.add_parser(
@@ -1662,7 +1627,7 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         dest="stale_days",
         help="Override memory freshness stale threshold in days (default: read from config or 30)",
     )
-    p_doctor.set_defaults(func=cmd_doctor)
+    p_doctor.set_defaults(func=h["cmd_doctor"])
 
     # completion
     p_completion = subparsers.add_parser(
@@ -1696,5 +1661,36 @@ def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentPar
         help="Optional basename prefix used by path completion",
     )
     p_completion_candidates.set_defaults(func=cmd_completion, shell_or_sub="candidates")
+
+
+def build_parser(handlers: dict[str, Any] | None = None) -> argparse.ArgumentParser:
+    h = _get_handlers(handlers)
+    parser = AikitoArgumentParser(
+        prog="aikito",
+        description="Agent Workspace Resource Management & Synchronization CLI Tool",
+    )
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show program's version number and exit",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Print full Python traceback on unexpected errors",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    _register_workspace_commands(subparsers, h)
+    _register_add_and_adopt_commands(subparsers, h)
+    _register_inspection_commands(subparsers, h)
+    _register_sync_and_maintenance_commands(subparsers, h)
+    _register_remote_commands(subparsers, h)
+    _register_show_commands(subparsers, h)
+    _register_edit_commands(subparsers, h)
+    _register_rename_and_rm_commands(subparsers, h)
+    _register_doctor_and_completion_commands(subparsers, h)
 
     return parser

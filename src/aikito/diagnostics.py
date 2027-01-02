@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 
@@ -52,3 +53,35 @@ def is_warning_finding(finding: Finding) -> bool:
 def is_conflict_finding(finding: Finding) -> bool:
     """True if the finding represents a resource conflict."""
     return normalized_finding_status(finding) == "conflict"
+
+
+def format_finding_lines(
+    finding: Finding,
+    *,
+    symbol: str | None = None,
+    use_unicode: bool = False,
+    format_dim: Callable[[str], str] | None = None,
+) -> list[str]:
+    """Format one structured finding consistently without coupling to CLI rendering."""
+    if symbol is None:
+        symbol = {
+            "OK": "[OK]",
+            "FAIL": "[FAIL]",
+            "WARN": "[WARN]",
+        }.get(finding.status, f"[{finding.status}]")
+    dim = format_dim or (lambda text: text)
+    lines = [f"  {symbol} {finding.message}"]
+    detail_rows = (
+        ("Resource", finding.resource),
+        ("Source", finding.source),
+        ("Reason", finding.reason),
+    )
+    for label, value in detail_rows:
+        if value:
+            lines.append(f"      {label}: {value}")
+    if finding.fix_hint:
+        hint_prefix = "    → " if use_unicode else "    -> "
+        lines.append(f"{hint_prefix}{dim(finding.fix_hint)}")
+    for action in finding.actions:
+        lines.append(f"      {action.label}: {dim(action.command)}")
+    return lines

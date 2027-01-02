@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 from .agents import get_consumer_display_name as get_consumer_display_name
-from .diagnostics import Finding
+from .diagnostics import Finding, format_finding_lines
 from .plan_observation import OperationEffect, safe_observe_plan
 from .context_footprint import format_token_estimate
 from .project import (
@@ -1282,29 +1282,12 @@ def render_finding_lines(
     use_color: bool = False,
 ) -> list[str]:
     """Render one structured finding consistently across commands."""
-    if symbol is None:
-        symbol = {
-            "OK": "[OK]",
-            "FAIL": "[FAIL]",
-            "WARN": "[WARN]",
-        }.get(finding.status, f"[{finding.status}]")
-    lines = [f"  {symbol} {finding.message}"]
-    detail_rows = (
-        ("Resource", finding.resource),
-        ("Source", finding.source),
-        ("Reason", finding.reason),
+    return format_finding_lines(
+        finding,
+        symbol=symbol,
+        use_unicode=use_unicode,
+        format_dim=lambda text: _colorize(text, COLOR_DIM, use_color),
     )
-    for label, value in detail_rows:
-        if value:
-            lines.append(f"      {label}: {value}")
-    if finding.fix_hint:
-        hint_prefix = "    → " if use_unicode else "    -> "
-        hint_colored = _colorize(finding.fix_hint, COLOR_DIM, use_color)
-        lines.append(f"{hint_prefix}{hint_colored}")
-    for action in finding.actions:
-        command = _colorize(action.command, COLOR_DIM, use_color)
-        lines.append(f"      {action.label}: {command}")
-    return lines
 
 
 def render_workspace_sync_plan(plan: Any, *, verbose: bool = False) -> str:
